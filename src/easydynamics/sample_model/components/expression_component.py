@@ -457,9 +457,12 @@ class ExpressionComponent(ModelComponent):
             for name in self._symbol_names
         )
         if self._func is None or units != self._func_units:
+            # Anonymous symbols keep a parameter such as 'e' from hiding the constant or function
+            # of that name in the generated code.
+            symbols = {sp.Symbol(name): sp.Dummy() for name in self._symbol_names}
             self._func = sp.lambdify(
-                [sp.Symbol(name) for name in self._symbol_names],
-                self._expression_in_y_unit(),
+                list(symbols.values()),
+                self._expression_in_y_unit().xreplace(symbols),
                 modules=[{'erf': erf}, 'numpy'],
             )
             self._func_units = units
