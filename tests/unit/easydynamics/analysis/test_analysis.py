@@ -1502,6 +1502,41 @@ class TestAnalysis:
         assert len(analysis.sample_model.Q) == 1
         assert len(analysis.instrument_model.Q) == 1
 
+    def test_reset_binning_undoes_a_rebin(self, analysis):
+        # WHEN
+        before = analysis.calculate()
+        analysis.rebin({'Q': 1, 'energy': 2}, confirm=True)
+        assert len(analysis.analysis_list) == 1
+
+        # THEN
+        analysis.reset_binning(confirm=True)
+
+        # EXPECT the analysis and its models follow the data back
+        assert len(analysis.analysis_list) == 3
+        assert len(analysis.sample_model.Q) == 3
+        np.testing.assert_allclose(analysis.calculate(), before)
+
+    def test_reset_binning_raises_without_confirm_when_Q_changes(self, analysis):
+        # WHEN
+        analysis.rebin({'Q': 1}, confirm=True)
+
+        # THEN
+        with pytest.raises(ValueError, match='confirm=True'):
+            analysis.reset_binning()
+
+        # EXPECT the rebin is kept
+        assert len(analysis.Q) == 1
+
+    def test_reset_binning_without_Q_change_does_not_require_confirm(self, analysis):
+        # WHEN
+        analysis.rebin({'energy': 2})
+
+        # THEN
+        analysis.reset_binning()
+
+        # EXPECT
+        assert len(analysis.energy) == 3
+
     def test_direct_experiment_rebin_does_not_update_analysis_list(self, analysis):
         # This test documents a known limitation: calling experiment.rebin() directly bypasses
         # Analysis and leaves the analysis list stale. Always use Analysis.rebin() instead.
