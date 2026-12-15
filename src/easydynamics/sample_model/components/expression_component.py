@@ -77,8 +77,9 @@ class ExpressionComponent(ModelComponent):
     the unit of the evaluated expression is derived from the parameter units and x_unit (see
     ``output_unit``). A derived unit that differs from y_unit but is convertible to it is handled
     automatically: the result is expressed in y_unit. Parameter units of mixed scales combine
-    correctly, also inside sums and function arguments. A warning is issued only when the derived
-    unit is dimensionally incompatible with y_unit:
+    correctly, also inside sums and function arguments. Angles count as dimensionless, with ``deg``
+    converted to ``rad``. An expression that mixes incompatible units, or whose derived unit cannot
+    be converted to y_unit, raises ``sc.UnitError``:
     ```python
     expr = edyn.ExpressionComponent(
         'A * exp(-(x - x0)**2 / (2*sigma**2))',
@@ -181,6 +182,9 @@ class ExpressionComponent(ModelComponent):
         """
         Initialize the ExpressionComponent.
 
+        Raises ``sc.UnitError`` if units are in use and are not consistent with each other or with
+        y_unit.
+
         Parameters
         ----------
         expression : str
@@ -197,8 +201,8 @@ class ExpressionComponent(ModelComponent):
             Optional units per parameter name. Each entry sets the unit of the named parameter
             without rescaling its value (see :meth:`set_unit`), and takes precedence over the unit
             of a Parameter instance given in *parameters*. When units are in use, an output unit
-            convertible to y_unit rescales the evaluated values into y_unit; a warning is issued
-            only if the output unit is incompatible with y_unit.
+            convertible to y_unit rescales the evaluated values into y_unit, and an incompatible
+            one raises ``sc.UnitError``.
         x_unit : str | sc.Unit, default='meV'
             Unit of the x-axis.
         y_unit : str | sc.Unit, default='dimensionless'
@@ -340,16 +344,14 @@ class ExpressionComponent(ModelComponent):
                     f'parameter_units given for unknown parameter(s): {", ".join(unknown_names)}'
                 )
             for parameter_name, parameter_unit in parameter_units.items():
-                # Relabel without the per-call output-unit warning; the consistency check
-                # runs once below, after all units are applied.
+                # Relabel without the per-call consistency check; it runs once below, after all
+                # units are applied.
                 self._relabel_parameter_unit(parameter_name, parameter_unit)
 
         # Numerical function, built by _get_function for the units it was last evaluated with
         self._func: Callable | None = None
         self._func_units: tuple[str | None, ...] | None = None
-        self._get_function()
-
-        self._warn_if_output_unit_mismatch()
+        self._get_function()  # Raises if the units are not consistent.
 
         # -------------------------
         # Properties
@@ -403,7 +405,8 @@ class ExpressionComponent(ModelComponent):
         Raises
         ------
         sc.UnitError
-            If eval_unit differs from the component's x_unit.
+            If eval_unit differs from the component's x_unit, or if the units of the expression are
+            not consistent.
 
         Returns
         -------
@@ -472,19 +475,28 @@ class ExpressionComponent(ModelComponent):
         """
         Get the expression with the unit conversion factors needed to give its value in y_unit.
 
+        Raises
+        ------
+        sc.UnitError
+            If units are in use and the unit of the expression cannot be converted to y_unit.
+
         Returns
         -------
         sp.Basic
             The expression with conversion factors, or the expression as given if units are not in
-            use or are inconsistent (which has been warned about).
+            use.
         """
         if not self._units_in_use():
             return self._expr
+        node, unit = self._propagate_unit(self._expr)
+        y_unit = self._unit_without_angle(self.y_unit)
         try:
-            node, unit = self._propagate_unit(self._expr)
-            return self._convert_node(node, unit, sc.Unit(self.y_unit or 'dimensionless'))
-        except sc.UnitError:
-            return self._expr
+            return self._convert_node(node, unit, y_unit)
+        except sc.UnitError as e:
+            raise sc.UnitError(
+                f'The expression has unit {unit}, which cannot be converted to y_unit {y_unit}. '
+                f'Change the parameter units or y_unit.'
+            ) from e
 
     def get_all_variables(self) -> list[Parameter]:
         """
@@ -502,10 +514,11 @@ class ExpressionComponent(ModelComponent):
         Set the unit of a parameter without rescaling its value.
 
         This relabels the unit: the numeric value, bounds, and variance are kept as-is. Use
-        ``Parameter.convert_unit`` instead to rescale a value into a compatible unit. Issues a
-        warning if the resulting output unit of the expression is incompatible with y_unit (a
-        convertible output unit rescales evaluated values into y_unit instead). Raises the same
-        exceptions as :meth:`_relabel_parameter_unit` on invalid input.
+        ``Parameter.convert_unit`` instead to rescale a value into a compatible unit.
+
+        Units can be set one at a time, so a warning is issued instead of an error if they are not
+        consistent afterwards. Evaluating the expression then raises ``sc.UnitError`` until they
+        are. Raises the same exceptions as :meth:`_relabel_parameter_unit` on invalid input.
 
         Parameters
         ----------
@@ -515,7 +528,14 @@ class ExpressionComponent(ModelComponent):
             The new unit.
         """
         self._relabel_parameter_unit(name, unit)
-        self._warn_if_output_unit_mismatch()
+        try:
+            self._get_function()
+        except sc.UnitError as e:
+            warnings.warn(
+                f'The expression is not unit-consistent and cannot be evaluated: {e}',
+                UserWarning,
+                stacklevel=2,
+            )
 
     def _relabel_parameter_unit(self, name: str, unit: str | sc.Unit) -> None:
         """
@@ -651,6 +671,28 @@ class ExpressionComponent(ModelComponent):
         return unit
 
     @staticmethod
+    def _unit_without_angle(unit: str | sc.Unit | None) -> sc.Unit:
+        """
+        Get a unit with any angle in it made dimensionless, e.g. 1/s for rad/s.
+
+        Scipp treats ``rad`` as a dimension of its own, so it would not be accepted by e.g.
+        ``sin``.
+
+        Parameters
+        ----------
+        unit : str | sc.Unit | None
+            The unit, or None for dimensionless.
+
+        Returns
+        -------
+        sc.Unit
+            The unit in terms of radians, without the ``rad``.
+        """
+        unit_dict = sc.Unit(str(unit or 'dimensionless')).to_dict()
+        unit_dict.get('powers', {}).pop('rad', None)
+        return sc.Unit.from_dict(unit_dict)
+
+    @staticmethod
     def _convert_node(node: sp.Basic, unit: sc.Unit, new_unit: sc.Unit) -> sp.Basic:
         """
         Multiply a node by the factor that converts it to another unit.
@@ -704,9 +746,8 @@ class ExpressionComponent(ModelComponent):
 
         if isinstance(node, sp.Symbol):
             name = str(node)
-            if name == 'x':
-                return node, sc.Unit(self.x_unit or 'dimensionless')
-            return node, sc.Unit(str(self._get_variable(name).unit))
+            unit = self.x_unit if name == 'x' else self._get_variable(name).unit
+            return node, self._unit_without_angle(unit)
 
         if node.is_number:
             return node, dimensionless
@@ -825,43 +866,6 @@ class ExpressionComponent(ModelComponent):
         return bool(self._constants) or any(
             str(parameter.unit) != 'dimensionless' for parameter in self._parameters.values()
         )
-
-    def _warn_if_output_unit_mismatch(self) -> None:
-        """
-        Warn if the expression's output unit cannot be expressed in y_unit.
-
-        The check only runs when units are in use, i.e. when the expression uses physical constants
-        or any parameter has a unit other than dimensionless. Unit-agnostic expressions (all
-        parameters dimensionless) stay silent. An output unit that differs from y_unit but is
-        convertible to it does not warn: evaluated values are rescaled into y_unit.
-        """
-        if not self._units_in_use():
-            return
-
-        try:
-            output_unit = sc.Unit(self.output_unit)
-        except sc.UnitError as e:
-            warnings.warn(
-                f'The expression is not unit-consistent: {e}',
-                UserWarning,
-                stacklevel=3,
-            )
-            return
-
-        y_unit = sc.Unit(self.y_unit) if self.y_unit is not None else sc.Unit('dimensionless')
-        if output_unit == y_unit:
-            return
-        try:
-            sc.to_unit(sc.scalar(1.0, unit=output_unit), y_unit)
-        except sc.UnitError:
-            warnings.warn(
-                f'The expression evaluates to unit {output_unit}, which does not match '
-                f'y_unit {y_unit} and cannot be converted to it. The evaluated values are '
-                f'labelled with y_unit; adjust the parameter units or y_unit to make them '
-                f'consistent.',
-                UserWarning,
-                stacklevel=3,
-            )
 
     def convert_x_unit(self, _new_unit: str | sc.Unit) -> None:
         """
