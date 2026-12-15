@@ -86,22 +86,16 @@ class Experiment(EasyDynamicsBase):
         # changed directly on experiment.data.masks.
         self._masks_at_binning = None
 
-        if data is None:
-            self._data = None
-        elif isinstance(data, str):
+        self._data = None
+        self._binned_data = None
+        if isinstance(data, str):
             self.load_hdf5(filename=data)
         elif isinstance(data, sc.DataArray):
-            self._validate_coordinates(data)
-            self._data = data
-        else:
+            self.data = data
+        elif data is not None:
             raise TypeError(
                 f'Data must be a sc.DataArray or a filename string, not {type(data).__name__}'
             )
-
-        self._binned_data = (
-            self._convert_to_bin_centers(self._data) if self._data is not None else None
-        )
-        self._masks_at_binning = self._masks_signature()
 
     ###########
     # Properties
@@ -154,12 +148,8 @@ class Experiment(EasyDynamicsBase):
             raise TypeError(f'Data must be a sc.DataArray, not {type(value).__name__}')
         self._validate_coordinates(value)
         self._data = value
-        self._binned_data = (
-            self._convert_to_bin_centers(self._data) if self._data is not None else None
-        )
-        self._masks_at_binning = self._masks_signature()
         self._rebin_dimensions = None
-        self._state_version += 1
+        self._refresh_binned_data()
 
     @property
     def binned_data(self) -> sc.DataArray | None:
@@ -686,7 +676,7 @@ class Experiment(EasyDynamicsBase):
             self._refresh_binned_data()
 
     def _refresh_binned_data(self) -> None:
-        """Redo the last rebin, or none if there was none, after the data's masks changed."""
+        """Make the binned data again after the data or its masks changed, redoing any rebin."""
         if self._rebin_dimensions is not None:
             self.rebin(self._rebin_dimensions)
         else:
