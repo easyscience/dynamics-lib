@@ -207,6 +207,22 @@ class TestInstrumentModel:
         assert instrument_model.background_model.Q is None
         assert instrument_model.resolution_model.Q is None
 
+    def test_clear_Q_refused_by_the_resolution_clears_nothing(self):
+        # WHEN the resolution holds calibrated per-Q components, which it will not discard
+        Q = sc.array(dims=['Q'], values=[0.5, 1.0], unit='1/angstrom')
+        vanadium = SampleModel(components=Gaussian(), Q=Q)
+        instrument_model = InstrumentModel(
+            resolution_model=ResolutionModel.from_sample_model(vanadium), Q=Q
+        )
+
+        # THEN
+        with pytest.raises(RuntimeError, match='Cannot clear Q'):
+            instrument_model.clear_Q(confirm=True)
+
+        # EXPECT
+        assert len(instrument_model.Q) == 2
+        assert len(instrument_model.background_model.Q) == 2
+
     def test_clear_Q_raises_without_confirm(self, instrument_model):
         # WHEN / THEN / EXPECT
         with pytest.raises(ValueError, match='Clearing Q values requires confirmation'):

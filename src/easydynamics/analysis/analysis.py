@@ -264,6 +264,7 @@ class Analysis(AnalysisBase):
         If Q values change (in count or magnitude), ``confirm=True`` is required. This clears Q
         from ``sample_model`` and ``instrument_model`` (including resolution and background
         sub-models) so they can accept the new Q values when the analysis list is next rebuilt.
+        Nothing is changed if an error is raised.
 
         Parameters
         ----------
@@ -278,6 +279,9 @@ class Analysis(AnalysisBase):
         ------
         ValueError
             If rebinning changes Q and ``confirm`` is not ``True``.
+        RuntimeError
+            If rebinning changes Q and a model cannot give up its Q, as for a resolution made with
+            ``ResolutionModel.from_sample_model``.
         """
         old_Q = np.asarray(self.Q.values) if self.Q is not None else None
         old_binned_data = self.experiment._binned_data  # ruff: ignore[private-member-access]
@@ -292,18 +296,21 @@ class Analysis(AnalysisBase):
             and (len(old_Q) != len(new_Q) or not np.allclose(old_Q, new_Q))
         )
 
-        if q_changed and not confirm:
+        try:
+            if q_changed and not confirm:
+                raise ValueError(
+                    'Rebinning changed Q values, which requires clearing Q from sample_model and '
+                    'instrument_model (including resolution and background sub-models). '
+                    'Pass confirm=True to proceed.'
+                )
+            if q_changed:
+                # The instrument model goes first, as its resolution may refuse.
+                self.instrument_model.clear_Q(confirm=True)
+                self.sample_model.clear_Q(confirm=True)
+        except (ValueError, RuntimeError):
             self.experiment._binned_data = old_binned_data  # ruff: ignore[private-member-access]
             self.experiment._rebin_dimensions = old_rebin_dimensions  # ruff: ignore[private-member-access]
-            raise ValueError(
-                'Rebinning changed Q values, which requires clearing Q from sample_model and '
-                'instrument_model (including resolution and background sub-models). '
-                'Pass confirm=True to proceed.'
-            )
-
-        if q_changed:
-            self.sample_model.clear_Q(confirm=True)
-            self.instrument_model.clear_Q(confirm=True)
+            raise
 
         self._analysis_list_is_dirty = True
         self._owner_index = None
