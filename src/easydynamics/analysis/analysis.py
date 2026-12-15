@@ -872,12 +872,11 @@ class Analysis(AnalysisBase):
             A MultiFitter over the Analysis1d objects with data and their fit functions.
         """
         self._fitter_Q_indices = self._Q_indices_with_data()
-        fit_objects = self.analysis_list
         fit_functions = self.get_fit_functions()
-        if len(self._fitter_Q_indices) != len(fit_objects):
-            fit_objects = [fit_objects[index] for index in self._fitter_Q_indices]
-            fit_functions = [fit_functions[index] for index in self._fitter_Q_indices]
-        return MultiFitter(fit_objects=fit_objects, fit_functions=fit_functions)
+        return MultiFitter(
+            fit_objects=self._analyses_with_data(),
+            fit_functions=[fit_functions[index] for index in self._fitter_Q_indices],
+        )
 
     def _analyses_with_data(self) -> list[Analysis1d]:
         """

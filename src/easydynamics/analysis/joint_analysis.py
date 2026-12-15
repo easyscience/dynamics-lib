@@ -383,18 +383,15 @@ class JointAnalysis(EasyDynamicsBase):
 
         analyses1d = [a1d for analysis in self._analyses for a1d in analysis.analysis_list]
         with_data = skip_Q_without_data(analyses1d, 'fit')
-        xs, ys, ws = [], [], []
         for analysis in self._analyses:
-            if not any(analysis1d.has_data for analysis1d in analysis.analysis_list):
-                continue
             analysis._prepare_for_sampling()  # ruff: ignore[private-member-access]
-            # The analysis leaves out its Q indices without data, as the fitter does.
-            with warnings.catch_warnings():
-                warnings.simplefilter('ignore', UserWarning)
-                x, y, weights = analysis._sampling_data()  # ruff: ignore[private-member-access]
-            xs.extend(x)
-            ys.extend(y)
-            ws.extend(weights)
+        xs, ys, ws = [], [], []
+        for analysis1d, has_data in zip(analyses1d, with_data, strict=True):
+            if has_data:
+                x, y, weights = analysis1d._sampling_data()  # ruff: ignore[private-member-access]
+                xs.append(x)
+                ys.append(y)
+                ws.append(weights)
         result = self.fitter.fit(x=xs, y=ys, weights=ws)
         if all(with_data):
             return result

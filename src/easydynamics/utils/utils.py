@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: BSD-3-Clause
 
 import contextlib
-import inspect
 import warnings
 from collections.abc import Callable
+from pathlib import Path
 
 import numpy as np
 import scipp as sc
@@ -125,27 +125,10 @@ def skip_Q_without_data(analyses: list, action: str) -> list[bool]:
             f'Q_index {skipped} has no data to {action}, as every point is masked, NaN or Inf, '
             'and is skipped.',
             UserWarning,
-            stacklevel=_stacklevel_outside_package(),
+            # Point the warning at the caller's own line, outside easydynamics.
+            skip_file_prefixes=(str(Path(__file__).parents[1]),),
         )
     return with_data
-
-
-def _stacklevel_outside_package() -> int:
-    """
-    Compute the stacklevel that points a warning at the first frame outside easydynamics.
-
-    Returns
-    -------
-    int
-        The stacklevel for a ``warnings.warn`` call made directly by this function's caller.
-    """
-    frame = inspect.currentframe()
-    frame = None if frame is None else frame.f_back
-    level = 1
-    while frame is not None and frame.f_globals.get('__name__', '').startswith('easydynamics.'):
-        frame = frame.f_back
-        level += 1
-    return level
 
 
 def convert_units_with_rollback(
