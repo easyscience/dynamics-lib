@@ -334,6 +334,9 @@ class ComponentCollection(EasyDynamicsList, EasyDynamicsModelBase):
 
         for param in area_params:
             param.value /= total_area_value
+            param.error /= total_area_value
+            param.min /= total_area_value
+            param.max /= total_area_value
 
     # ------------------------------------------------------------------
     # Other methods

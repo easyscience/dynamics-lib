@@ -332,6 +332,24 @@ class TestComponentCollection:
         with pytest.raises(ValueError, match=r'No components in the model to normalize.'):
             component_collection.normalize_area()
 
+    def test_normalize_area_normalizes_error_min_and_max(self, component_collection):
+        # WHEN
+        component_collection[0].area.error = 0.1
+        component_collection[0].area.min = 0.5
+        component_collection[0].area.max = 5.0
+        component_collection[1].area.error = 0.2
+
+        area_before = component_collection[0].area.value + component_collection[1].area.value
+
+        # THEN
+        component_collection.normalize_area()
+
+        # EXPECT
+        assert np.isclose(component_collection[0].area.error, 0.1 / area_before, rtol=1e-5)
+        assert np.isclose(component_collection[0].area.min, 0.5 / area_before, rtol=1e-5)
+        assert np.isclose(component_collection[0].area.max, 5.0 / area_before, rtol=1e-5)
+        assert np.isclose(component_collection[1].area.error, 0.2 / area_before, rtol=1e-5)
+
     @pytest.mark.parametrize(
         'area_value',
         [np.nan, 0.0, np.inf],
