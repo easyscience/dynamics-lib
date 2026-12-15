@@ -16225,8 +16225,10 @@ free parameters, which can be accessed and set as attributes after construction.
 that collide with an existing attribute of the class (e.g. <code>name</code> or <code>evaluate</code>) are
 rejected at construction. Supported functions include <code>exp</code>, <code>sin</code>, <code>cos</code>, <code>sqrt</code>,
 <code>erf</code>, and others — see the <code>_ALLOWED_FUNCS</code> class variable for the full list.</p>
-<p>The expression may only contain numbers, symbols, the constants <code>pi</code> and <code>E</code>,
-<code>+ - * / **</code> (or <code>^</code>), parentheses and these functions. It is never run as Python code.</p>
+<p>.. warning::
+    The expression string is parsed with <code>sympy.sympify</code>, which evaluates the string and
+    can execute arbitrary code. Only pass expression strings from a trusted source — never
+    feed it unsanitized user input.</p>
 <!-- prettier-ignore-start -->
 
 <!-- prettier-ignore-end -->
@@ -16308,9 +16310,10 @@ value, unlike <code>set_unit</code>).</p>
               <div class="doc-md-description">
                 <p>The symbolic expression as a string. Must contain 'x' as the independent variable. The
 symbols <code>hbar</code> and <code>kb</code> are provided automatically as read-only physical constants
-(in meV*s and meV/K respectively) unless overridden via <em>parameters</em>. Symbol names that
-collide with an existing attribute of the class (e.g. <code>name</code>, <code>evaluate</code>) are
-rejected.</p>
+(in meV*s and meV/K respectively) unless overridden via <em>parameters</em>. The string is
+parsed with <code>sympy.sympify</code>, which can execute arbitrary code — only use expression
+strings from a trusted source. Symbol names that collide with an existing attribute of
+the class (e.g. <code>name</code>, <code>evaluate</code>) are rejected.</p>
 <!-- prettier-ignore-start -->
 
 <!-- prettier-ignore-end -->
@@ -67566,8 +67569,10 @@ free parameters, which can be accessed and set as attributes after construction.
 that collide with an existing attribute of the class (e.g. <code>name</code> or <code>evaluate</code>) are
 rejected at construction. Supported functions include <code>exp</code>, <code>sin</code>, <code>cos</code>, <code>sqrt</code>,
 <code>erf</code>, and others — see the <code>_ALLOWED_FUNCS</code> class variable for the full list.</p>
-<p>The expression may only contain numbers, symbols, the constants <code>pi</code> and <code>E</code>,
-<code>+ - * / **</code> (or <code>^</code>), parentheses and these functions. It is never run as Python code.</p>
+<p>.. warning::
+    The expression string is parsed with <code>sympy.sympify</code>, which evaluates the string and
+    can execute arbitrary code. Only pass expression strings from a trusted source — never
+    feed it unsanitized user input.</p>
 <!-- prettier-ignore-start -->
 
 <!-- prettier-ignore-end -->
@@ -67649,9 +67654,10 @@ value, unlike <code>set_unit</code>).</p>
               <div class="doc-md-description">
                 <p>The symbolic expression as a string. Must contain 'x' as the independent variable. The
 symbols <code>hbar</code> and <code>kb</code> are provided automatically as read-only physical constants
-(in meV*s and meV/K respectively) unless overridden via <em>parameters</em>. Symbol names that
-collide with an existing attribute of the class (e.g. <code>name</code>, <code>evaluate</code>) are
-rejected.</p>
+(in meV*s and meV/K respectively) unless overridden via <em>parameters</em>. The string is
+parsed with <code>sympy.sympify</code>, which can execute arbitrary code — only use expression
+strings from a trusted source. Symbol names that collide with an existing attribute of
+the class (e.g. <code>name</code>, <code>evaluate</code>) are rejected.</p>
 <!-- prettier-ignore-start -->
 
 <!-- prettier-ignore-end -->
@@ -87631,8 +87637,10 @@ free parameters, which can be accessed and set as attributes after construction.
 that collide with an existing attribute of the class (e.g. <code>name</code> or <code>evaluate</code>) are
 rejected at construction. Supported functions include <code>exp</code>, <code>sin</code>, <code>cos</code>, <code>sqrt</code>,
 <code>erf</code>, and others — see the <code>_ALLOWED_FUNCS</code> class variable for the full list.</p>
-<p>The expression may only contain numbers, symbols, the constants <code>pi</code> and <code>E</code>,
-<code>+ - * / **</code> (or <code>^</code>), parentheses and these functions. It is never run as Python code.</p>
+<p>.. warning::
+    The expression string is parsed with <code>sympy.sympify</code>, which evaluates the string and
+    can execute arbitrary code. Only pass expression strings from a trusted source — never
+    feed it unsanitized user input.</p>
 <!-- prettier-ignore-start -->
 
 <!-- prettier-ignore-end -->
@@ -87714,9 +87722,10 @@ value, unlike <code>set_unit</code>).</p>
               <div class="doc-md-description">
                 <p>The symbolic expression as a string. Must contain 'x' as the independent variable. The
 symbols <code>hbar</code> and <code>kb</code> are provided automatically as read-only physical constants
-(in meV*s and meV/K respectively) unless overridden via <em>parameters</em>. Symbol names that
-collide with an existing attribute of the class (e.g. <code>name</code>, <code>evaluate</code>) are
-rejected.</p>
+(in meV*s and meV/K respectively) unless overridden via <em>parameters</em>. The string is
+parsed with <code>sympy.sympify</code>, which can execute arbitrary code — only use expression
+strings from a trusted source. Symbol names that collide with an existing attribute of
+the class (e.g. <code>name</code>, <code>evaluate</code>) are rejected.</p>
 <!-- prettier-ignore-start -->
 
 <!-- prettier-ignore-end -->
