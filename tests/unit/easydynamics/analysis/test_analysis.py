@@ -17,6 +17,7 @@ from easydynamics.analysis.analysis import Analysis
 from easydynamics.experiment import Experiment
 from easydynamics.sample_model import DeltaLorentz
 from easydynamics.sample_model import InstrumentModel
+from easydynamics.sample_model import ResolutionModel
 from easydynamics.sample_model import SampleModel
 from easydynamics.sample_model.components.gaussian import Gaussian
 from easydynamics.settings.convolution_settings import ConvolutionSettings
@@ -1443,6 +1444,22 @@ class TestAnalysis:
 
         # EXPECT it is the kept rebin that is redone, not the refused one
         assert analysis.experiment.binned_data.sizes['Q'] == 3
+
+    def test_rebin_refused_by_a_model_changes_nothing(self, analysis):
+        # WHEN the resolution holds calibrated per-Q components, which it will not discard
+        vanadium = SampleModel(components=Gaussian(), Q=analysis.Q)
+        analysis.instrument_model.resolution_model = ResolutionModel.from_sample_model(vanadium)
+        before = analysis.calculate()
+
+        # THEN
+        with pytest.raises(RuntimeError, match='Cannot clear Q'):
+            analysis.rebin({'Q': 1}, confirm=True)
+
+        # EXPECT the data and the models still have all three Q, and can be used together
+        assert len(analysis.Q) == 3
+        assert len(analysis.sample_model.Q) == 3
+        assert len(analysis.instrument_model.Q) == 3
+        np.testing.assert_allclose(analysis.calculate(), before)
 
     def test_rebin_without_Q_change_does_not_require_confirm(self, analysis):
         # WHEN - energy rebin leaves Q unchanged, so no confirm required

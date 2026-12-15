@@ -439,9 +439,10 @@ class InstrumentModel(ModelBase):
             raise ValueError(
                 'Clearing Q values requires confirmation. Set confirm=True to proceed.'
             )
+        # The resolution goes first: it may refuse, and then nothing has been cleared yet.
+        self.resolution_model.clear_Q(confirm=True)
         self._Q = None
         self.background_model.clear_Q(confirm=True)
-        self.resolution_model.clear_Q(confirm=True)
         self._on_Q_change()
 
     def convert_x_unit(self, x_unit: str | sc.Unit) -> None:
