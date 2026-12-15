@@ -691,7 +691,10 @@ class TestExperiment:
         invalid_data.data.variances[Q_index][0] = np.nan
 
         # THEN EXPECT
-        with pytest.raises(ValueError, match='Cannot compute weights: some variances are zero'):
+        with pytest.raises(
+            ValueError,
+            match=r'some variances are zero. At Q_index 0 there are 2, the first at energy 20 meV',
+        ):
             Experiment(data=invalid_data).extract_x_y_weights_only_finite(Q_index=Q_index)
 
     def testextract_x_y_weights_only_finite(self, experiment_with_data):
