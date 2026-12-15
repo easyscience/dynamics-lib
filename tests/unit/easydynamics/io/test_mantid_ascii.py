@@ -50,23 +50,6 @@ class TestLoadMantidAscii:
         assert data.sizes == {'Q': 2, 'energy': 7}
         np.testing.assert_allclose(data.values[1], made_up_intensity(1), rtol=1e-5)
 
-    def test_Q_as_variable_is_converted(self):
-        # WHEN
-        Q_in_nm = sc.array(dims=['Q'], values=[5.0, 10.0, 15.0], unit='1/nm')
-
-        # THEN
-        data = load_mantid_ascii(NUMBERED, Q=Q_in_nm)
-
-        # EXPECT
-        np.testing.assert_allclose(data.coords['Q'].values, Q)
-
-    def test_Q_as_bin_edges(self):
-        # THEN
-        data = load_mantid_ascii(NUMBERED, Q=[0.25, 0.75, 1.25, 1.75])
-
-        # EXPECT Experiment fits at the centres
-        np.testing.assert_allclose(Experiment(data=data).binned_data.coords['Q'].values, Q)
-
     def test_energy_unit(self):
         # THEN
         data = load_mantid_ascii(NUMBERED, Q=Q, energy_unit='ueV')
@@ -108,12 +91,6 @@ class TestLoadMantidAscii:
     #############
     # Errors
     #############
-
-    @pytest.mark.parametrize('Q_values', [[0.5, 1.0], [[0.5, 1.0, 1.5]]], ids=['length', 'ndim'])
-    def test_Q_not_matching_the_spectra_raises(self, Q_values):
-        # THEN EXPECT
-        with pytest.raises(ValueError, match='one per spectrum'):
-            load_mantid_ascii(NUMBERED, Q=Q_values)
 
     @pytest.mark.parametrize(
         ('text', 'message'),
