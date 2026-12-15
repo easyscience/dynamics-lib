@@ -16225,10 +16225,8 @@ free parameters, which can be accessed and set as attributes after construction.
 that collide with an existing attribute of the class (e.g. <code>name</code> or <code>evaluate</code>) are
 rejected at construction. Supported functions include <code>exp</code>, <code>sin</code>, <code>cos</code>, <code>sqrt</code>,
 <code>erf</code>, and others — see the <code>_ALLOWED_FUNCS</code> class variable for the full list.</p>
-<p>.. warning::
-    The expression string is parsed with <code>sympy.sympify</code>, which evaluates the string and
-    can execute arbitrary code. Only pass expression strings from a trusted source — never
-    feed it unsanitized user input.</p>
+<p>The expression may only contain numbers, symbols, the constants <code>pi</code> and <code>E</code>,
+<code>+ - * / **</code> (or <code>^</code>), parentheses and these functions. It is never run as Python code.</p>
 <!-- prettier-ignore-start -->
 
 <!-- prettier-ignore-end -->
@@ -16260,9 +16258,9 @@ construction:
 relabelled later with <code>set_unit</code> (the numeric value is kept as-is). When units are in use,
 the unit of the evaluated expression is derived from the parameter units and x_unit (see
 <code>output_unit</code>). A derived unit that differs from y_unit but is convertible to it is handled
-automatically: the result is expressed in y_unit. Parameter units of mixed scales combine
-correctly, also inside sums and function arguments. A warning is issued only when the derived
-unit is dimensionally incompatible with y_unit:
+automatically: the expression is evaluated in a coherent (SI) scale, so parameter units of
+mixed scales combine correctly, and the result is expressed in y_unit. A warning is issued only
+when the derived unit is dimensionally incompatible with y_unit:
 <div class="language-python highlight"><pre><span></span><code><span class="n">expr</span> <span class="o">=</span> <span class="n">edyn</span><span class="o">.</span><span class="n">ExpressionComponent</span><span class="p">(</span>
     <span class="s1">'A * exp(-(x - x0)**2 / (2*sigma**2))'</span><span class="p">,</span>
     <span class="n">parameters</span><span class="o">=</span><span class="p">{</span><span class="s1">'A'</span><span class="p">:</span> <span class="mi">10</span><span class="p">,</span> <span class="s1">'x0'</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span> <span class="s1">'sigma'</span><span class="p">:</span> <span class="mi">1</span><span class="p">},</span>
@@ -16310,10 +16308,9 @@ value, unlike <code>set_unit</code>).</p>
               <div class="doc-md-description">
                 <p>The symbolic expression as a string. Must contain 'x' as the independent variable. The
 symbols <code>hbar</code> and <code>kb</code> are provided automatically as read-only physical constants
-(in meV*s and meV/K respectively) unless overridden via <em>parameters</em>. The string is
-parsed with <code>sympy.sympify</code>, which can execute arbitrary code — only use expression
-strings from a trusted source. Symbol names that collide with an existing attribute of
-the class (e.g. <code>name</code>, <code>evaluate</code>) are rejected.</p>
+(in meV*s and meV/K respectively) unless overridden via <em>parameters</em>. Symbol names that
+collide with an existing attribute of the class (e.g. <code>name</code>, <code>evaluate</code>) are
+rejected.</p>
 <!-- prettier-ignore-start -->
 
 <!-- prettier-ignore-end -->
@@ -67569,10 +67566,8 @@ free parameters, which can be accessed and set as attributes after construction.
 that collide with an existing attribute of the class (e.g. <code>name</code> or <code>evaluate</code>) are
 rejected at construction. Supported functions include <code>exp</code>, <code>sin</code>, <code>cos</code>, <code>sqrt</code>,
 <code>erf</code>, and others — see the <code>_ALLOWED_FUNCS</code> class variable for the full list.</p>
-<p>.. warning::
-    The expression string is parsed with <code>sympy.sympify</code>, which evaluates the string and
-    can execute arbitrary code. Only pass expression strings from a trusted source — never
-    feed it unsanitized user input.</p>
+<p>The expression may only contain numbers, symbols, the constants <code>pi</code> and <code>E</code>,
+<code>+ - * / **</code> (or <code>^</code>), parentheses and these functions. It is never run as Python code.</p>
 <!-- prettier-ignore-start -->
 
 <!-- prettier-ignore-end -->
@@ -67604,9 +67599,9 @@ construction:
 relabelled later with <code>set_unit</code> (the numeric value is kept as-is). When units are in use,
 the unit of the evaluated expression is derived from the parameter units and x_unit (see
 <code>output_unit</code>). A derived unit that differs from y_unit but is convertible to it is handled
-automatically: the result is expressed in y_unit. Parameter units of mixed scales combine
-correctly, also inside sums and function arguments. A warning is issued only when the derived
-unit is dimensionally incompatible with y_unit:
+automatically: the expression is evaluated in a coherent (SI) scale, so parameter units of
+mixed scales combine correctly, and the result is expressed in y_unit. A warning is issued only
+when the derived unit is dimensionally incompatible with y_unit:
 <div class="language-python highlight"><pre><span></span><code><span class="n">expr</span> <span class="o">=</span> <span class="n">edyn</span><span class="o">.</span><span class="n">ExpressionComponent</span><span class="p">(</span>
     <span class="s1">'A * exp(-(x - x0)**2 / (2*sigma**2))'</span><span class="p">,</span>
     <span class="n">parameters</span><span class="o">=</span><span class="p">{</span><span class="s1">'A'</span><span class="p">:</span> <span class="mi">10</span><span class="p">,</span> <span class="s1">'x0'</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span> <span class="s1">'sigma'</span><span class="p">:</span> <span class="mi">1</span><span class="p">},</span>
@@ -67654,10 +67649,9 @@ value, unlike <code>set_unit</code>).</p>
               <div class="doc-md-description">
                 <p>The symbolic expression as a string. Must contain 'x' as the independent variable. The
 symbols <code>hbar</code> and <code>kb</code> are provided automatically as read-only physical constants
-(in meV*s and meV/K respectively) unless overridden via <em>parameters</em>. The string is
-parsed with <code>sympy.sympify</code>, which can execute arbitrary code — only use expression
-strings from a trusted source. Symbol names that collide with an existing attribute of
-the class (e.g. <code>name</code>, <code>evaluate</code>) are rejected.</p>
+(in meV*s and meV/K respectively) unless overridden via <em>parameters</em>. Symbol names that
+collide with an existing attribute of the class (e.g. <code>name</code>, <code>evaluate</code>) are
+rejected.</p>
 <!-- prettier-ignore-start -->
 
 <!-- prettier-ignore-end -->
@@ -87637,10 +87631,8 @@ free parameters, which can be accessed and set as attributes after construction.
 that collide with an existing attribute of the class (e.g. <code>name</code> or <code>evaluate</code>) are
 rejected at construction. Supported functions include <code>exp</code>, <code>sin</code>, <code>cos</code>, <code>sqrt</code>,
 <code>erf</code>, and others — see the <code>_ALLOWED_FUNCS</code> class variable for the full list.</p>
-<p>.. warning::
-    The expression string is parsed with <code>sympy.sympify</code>, which evaluates the string and
-    can execute arbitrary code. Only pass expression strings from a trusted source — never
-    feed it unsanitized user input.</p>
+<p>The expression may only contain numbers, symbols, the constants <code>pi</code> and <code>E</code>,
+<code>+ - * / **</code> (or <code>^</code>), parentheses and these functions. It is never run as Python code.</p>
 <!-- prettier-ignore-start -->
 
 <!-- prettier-ignore-end -->
@@ -87672,9 +87664,9 @@ construction:
 relabelled later with <code>set_unit</code> (the numeric value is kept as-is). When units are in use,
 the unit of the evaluated expression is derived from the parameter units and x_unit (see
 <code>output_unit</code>). A derived unit that differs from y_unit but is convertible to it is handled
-automatically: the result is expressed in y_unit. Parameter units of mixed scales combine
-correctly, also inside sums and function arguments. A warning is issued only when the derived
-unit is dimensionally incompatible with y_unit:
+automatically: the expression is evaluated in a coherent (SI) scale, so parameter units of
+mixed scales combine correctly, and the result is expressed in y_unit. A warning is issued only
+when the derived unit is dimensionally incompatible with y_unit:
 <div class="language-python highlight"><pre><span></span><code><span class="n">expr</span> <span class="o">=</span> <span class="n">edyn</span><span class="o">.</span><span class="n">ExpressionComponent</span><span class="p">(</span>
     <span class="s1">'A * exp(-(x - x0)**2 / (2*sigma**2))'</span><span class="p">,</span>
     <span class="n">parameters</span><span class="o">=</span><span class="p">{</span><span class="s1">'A'</span><span class="p">:</span> <span class="mi">10</span><span class="p">,</span> <span class="s1">'x0'</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span> <span class="s1">'sigma'</span><span class="p">:</span> <span class="mi">1</span><span class="p">},</span>
@@ -87722,10 +87714,9 @@ value, unlike <code>set_unit</code>).</p>
               <div class="doc-md-description">
                 <p>The symbolic expression as a string. Must contain 'x' as the independent variable. The
 symbols <code>hbar</code> and <code>kb</code> are provided automatically as read-only physical constants
-(in meV*s and meV/K respectively) unless overridden via <em>parameters</em>. The string is
-parsed with <code>sympy.sympify</code>, which can execute arbitrary code — only use expression
-strings from a trusted source. Symbol names that collide with an existing attribute of
-the class (e.g. <code>name</code>, <code>evaluate</code>) are rejected.</p>
+(in meV*s and meV/K respectively) unless overridden via <em>parameters</em>. Symbol names that
+collide with an existing attribute of the class (e.g. <code>name</code>, <code>evaluate</code>) are
+rejected.</p>
 <!-- prettier-ignore-start -->
 
 <!-- prettier-ignore-end -->
