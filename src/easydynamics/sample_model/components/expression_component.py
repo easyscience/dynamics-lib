@@ -3,10 +3,13 @@
 
 from __future__ import annotations
 
+import ast
+import operator
 import warnings
 from copy import copy
 from typing import TYPE_CHECKING
 from typing import ClassVar
+from unicodedata import normalize
 
 import scipp as sc
 import sympy as sp
@@ -16,6 +19,8 @@ from easydynamics.variable import DescriptorNumber
 from easydynamics.variable import Parameter
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     import numpy as np
 
 from easydynamics.sample_model.components.model_component import ModelComponent
@@ -35,10 +40,8 @@ class ExpressionComponent(ModelComponent):
     rejected at construction. Supported functions include ``exp``, ``sin``, ``cos``, ``sqrt``,
     ``erf``, and others — see the ``_ALLOWED_FUNCS`` class variable for the full list.
 
-    .. warning::
-        The expression string is parsed with ``sympy.sympify``, which evaluates the string and
-        can execute arbitrary code. Only pass expression strings from a trusted source — never
-        feed it unsanitized user input.
+    The expression may only contain numbers, symbols, the constants ``pi`` and ``E``,
+    ``+ - * / **`` (or ``^``), parentheses and these functions. It is never run as Python code.
 
     Examples
     --------
@@ -126,9 +129,11 @@ class ExpressionComponent(ModelComponent):
         'tanh': sp.tanh,
         # rounding / sign
         'abs': sp.Abs,
+        'Abs': sp.Abs,
         'sign': sp.sign,
         'floor': sp.floor,
         'ceil': sp.ceiling,
+        'ceiling': sp.ceiling,
         # special functions
         'erf': sp.erf,
     }
@@ -136,6 +141,16 @@ class ExpressionComponent(ModelComponent):
     _ALLOWED_CONSTANTS: ClassVar[dict[str, object]] = {
         'pi': sp.pi,
         'E': sp.E,
+    }
+
+    _OPERATORS: ClassVar[dict[type, Callable]] = {
+        ast.Add: operator.add,
+        ast.Sub: operator.sub,
+        ast.Mult: operator.mul,
+        ast.Div: operator.truediv,
+        ast.Pow: operator.pow,
+        ast.UAdd: operator.pos,
+        ast.USub: operator.neg,
     }
 
     _RESERVED_NAMES: ClassVar[dict[str, object]] = {'x'}
@@ -184,10 +199,9 @@ class ExpressionComponent(ModelComponent):
         expression : str
             The symbolic expression as a string. Must contain 'x' as the independent variable. The
             symbols ``hbar`` and ``kb`` are provided automatically as read-only physical constants
-            (in meV*s and meV/K respectively) unless overridden via *parameters*. The string is
-            parsed with ``sympy.sympify``, which can execute arbitrary code — only use expression
-            strings from a trusted source. Symbol names that collide with an existing attribute of
-            the class (e.g. ``name``, ``evaluate``) are rejected.
+            (in meV*s and meV/K respectively) unless overridden via *parameters*. Symbol names that
+            collide with an existing attribute of the class (e.g. ``name``, ``evaluate``) are
+            rejected.
         parameters : dict[str, Numeric] | None, default=None
             Dictionary of parameter names and their initial values. Parameters that are not given a
             unit are dimensionless.
@@ -233,13 +247,13 @@ class ExpressionComponent(ModelComponent):
 
         self._expression_str = expression
 
-        locals_dict = {}
-        locals_dict.update(self._ALLOWED_FUNCS)
-        locals_dict.update(self._ALLOWED_CONSTANTS)
-
         try:
-            self._expr = sp.sympify(expression, locals=locals_dict)
-        except Exception as e:
+            # '^' is accepted as a power. It is replaced before parsing because Python gives it a
+            # lower precedence than '+'.
+            source = ' '.join(expression.split()).replace('^', '**')
+            tree = ast.parse(source, mode='eval')
+            self._expr = self._to_sympy(tree.body)
+        except (SyntaxError, TypeError, RecursionError, MemoryError) as e:
             raise ValueError(f'Invalid expression: {expression}') from e
 
         # Extract symbols from the expression
@@ -248,26 +262,6 @@ class ExpressionComponent(ModelComponent):
 
         if 'x' not in symbol_names:
             raise ValueError("Expression must contain 'x' as independent variable")
-        # Reject unknown functions early so invalid expressions fail at init,
-        # not later during numerical evaluation.
-        allowed_function_names = set(self._ALLOWED_FUNCS) | {
-            func.__name__ for func in self._ALLOWED_FUNCS.values()
-        }
-        # Walk all function-call nodes in the parsed expression (e.g. sin(x), foo(x)).
-        # Keep only function names that are not in our allowlist.
-
-        unknown_function_names: set[str] = set()
-        function_atoms = self._expr.atoms(sp.Function)
-        for function_atom in function_atoms:
-            function_name = function_atom.func.__name__
-            if function_name not in allowed_function_names:
-                unknown_function_names.add(function_name)
-
-        unknown_functions = sorted(unknown_function_names)
-        if unknown_functions:
-            raise ValueError(
-                f'Unsupported function(s) in expression: {", ".join(unknown_functions)}'
-            )
         # Create parameters
         if parameters is not None and not isinstance(parameters, dict):
             raise TypeError(
@@ -281,7 +275,8 @@ class ExpressionComponent(ModelComponent):
                         f"Parameter '{name}' must be numeric, "
                         f'a Parameter instance, or a dictionary, got {type(value).__name__}'
                     )
-        parameters = parameters or {}
+        # Python normalizes the names it parses, e.g. the micro sign to a Greek mu.
+        parameters = {normalize('NFKC', key): value for key, value in (parameters or {}).items()}
         self._parameters: dict[str, Parameter] = {}
         self._constants: dict[str, DescriptorNumber] = {}
 
@@ -324,6 +319,9 @@ class ExpressionComponent(ModelComponent):
                     f'parameter_units must be None or a dictionary, '
                     f'got {type(parameter_units).__name__}'
                 )
+            parameter_units = {
+                normalize('NFKC', key): unit for key, unit in parameter_units.items()
+            }
             constant_names = sorted(set(parameter_units) & set(self._constants))
             if constant_names:
                 raise ValueError(
@@ -385,6 +383,43 @@ class ExpressionComponent(ModelComponent):
         """
 
         raise AttributeError('Expression cannot be changed after initialization')
+
+    @classmethod
+    def _to_sympy(cls, node: ast.expr) -> sp.Basic:
+        """
+        Convert a parsed expression to sympy, without evaluating it as Python.
+
+        Parameters
+        ----------
+        node : ast.expr
+            The syntax tree node to convert.
+
+        Raises
+        ------
+        ValueError
+            If the node is not a number, symbol, arithmetic operation or call of a supported
+            function.
+
+        Returns
+        -------
+        sp.Basic
+            The sympy expression.
+        """
+        if isinstance(node, ast.Constant) and type(node.value) in {int, float}:
+            return sp.Number(node.value)
+        if isinstance(node, ast.Name) and node.id not in cls._ALLOWED_FUNCS:
+            return cls._ALLOWED_CONSTANTS.get(node.id, sp.Symbol(node.id))
+        if isinstance(node, ast.BinOp) and type(node.op) in cls._OPERATORS:
+            return cls._OPERATORS[type(node.op)](
+                cls._to_sympy(node.left), cls._to_sympy(node.right)
+            )
+        if isinstance(node, ast.UnaryOp) and type(node.op) in cls._OPERATORS:
+            return cls._OPERATORS[type(node.op)](cls._to_sympy(node.operand))
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and not node.keywords:
+            if node.func.id not in cls._ALLOWED_FUNCS:
+                raise ValueError(f'Unsupported function in expression: {node.func.id}')
+            return cls._ALLOWED_FUNCS[node.func.id](*map(cls._to_sympy, node.args))
+        raise ValueError(f'Invalid expression: {ast.unparse(node)} is not supported')
 
     def _evaluate_values(self, x_vals: np.ndarray, eval_unit: str | None) -> np.ndarray:
         """
