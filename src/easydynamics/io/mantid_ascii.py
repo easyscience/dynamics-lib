@@ -16,6 +16,7 @@ import scipp as sc
 from numpy.typing import ArrayLike
 
 from easydynamics.io.utils import apply_min_error
+from easydynamics.io.utils import spectra_to_data_array
 
 # SaveAscii can separate columns with commas, tabs, spaces, colons or semicolons.
 _SEPARATORS = re.compile(r'[,;:\s]+')
@@ -75,32 +76,7 @@ def load_mantid_ascii(
     spectra = _read_spectra(Path(filename))
     if not spectra:
         raise ValueError(f'{Path(filename).name} holds no data rows')
-    energy = spectra[0][:, 0]
-    for spectrum in spectra[1:]:
-        if spectrum.shape != spectra[0].shape or not np.allclose(spectrum[:, 0], energy):
-            raise ValueError(
-                'Every spectrum must have the same X values. If the file was saved with '
-                "SaveAscii's SpectrumMetaData option, save it again without it."
-            )
-
-    Q_values = _Q_in_inverse_angstrom(Q)
-    if Q_values.ndim != 1 or Q_values.size not in (len(spectra), len(spectra) + 1):
-        raise ValueError(
-            f'Q must be one-dimensional with {len(spectra)} values, one per spectrum, or '
-            f'{len(spectra) + 1} bin edges, not shape {Q_values.shape}'
-        )
-
-    data = sc.DataArray(
-        data=sc.array(
-            dims=['Q', 'energy'],
-            values=np.array([spectrum[:, 1] for spectrum in spectra]),
-            variances=np.array([spectrum[:, 2] for spectrum in spectra]) ** 2,
-        ),
-        coords={
-            'Q': sc.array(dims=['Q'], values=Q_values, unit='1/angstrom'),
-            'energy': sc.array(dims=['energy'], values=energy, unit=energy_unit),
-        },
-    )
+    data = spectra_to_data_array(spectra, Q=Q, energy_unit=energy_unit)
     apply_min_error(data, min_error)
     return data
 
@@ -144,22 +120,3 @@ def _read_spectra(path: Path) -> list[np.ndarray]:
             spectra.append([])
         spectra[-1].append(row)
     return [np.array(spectrum) for spectrum in spectra if spectrum]
-
-
-def _Q_in_inverse_angstrom(Q: sc.Variable | ArrayLike) -> np.ndarray:
-    """
-    Get Q as plain values in 1/angstrom.
-
-    Parameters
-    ----------
-    Q : sc.Variable | ArrayLike
-        Q as a ``sc.Variable`` with a unit, or as plain values in 1/angstrom.
-
-    Returns
-    -------
-    np.ndarray
-        The Q values in 1/angstrom.
-    """
-    if isinstance(Q, sc.Variable):
-        return sc.to_unit(Q, '1/angstrom', copy=True).values.astype(float)
-    return np.asarray(Q, dtype=float)
