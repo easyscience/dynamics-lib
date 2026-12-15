@@ -1539,20 +1539,6 @@ class TestAnalysis1d:
         np.testing.assert_array_equal(analysis1d._masked_energy.values, [10.0, 20.0])
         assert analysis1d._convolver_model_versions[2] == analysis1d.experiment.state_version
 
-    def test_fit_after_a_mask_set_directly_on_the_data(self, analysis1d):
-        # WHEN the energy grid and convolver were built before the mask was set
-        analysis1d._prepare_for_sampling()
-        energy = analysis1d.experiment.data.coords['energy']
-
-        # THEN
-        analysis1d.experiment.data.masks['high'] = energy > sc.scalar(25.0, unit='meV')
-        analysis1d._prepare_for_sampling()
-
-        # EXPECT the model is evaluated on the energies the fit will use
-        np.testing.assert_array_equal(analysis1d._masked_energy.values, [10.0, 20.0])
-        x, _, _ = analysis1d._sampling_data()
-        np.testing.assert_array_equal(x, [10.0, 20.0])
-
     def test_fit_with_every_point_masked_and_a_resolution_raises(self, analysis1d):
         # WHEN the convolver, which a resolution model needs, cannot be built on no energies
         analysis1d.instrument_model.resolution_model = ResolutionModel(components=Gaussian())
@@ -1561,19 +1547,6 @@ class TestAnalysis1d:
         # THEN EXPECT the error says why, rather than coming from the convolver
         with pytest.raises(ValueError, match='Q_index 0 has no data to fit'):
             analysis1d.fit()
-
-    def test_model_evaluation_does_not_recheck_the_masks(self, analysis1d):
-        # WHEN the analysis is ready to fit
-        analysis1d._prepare_for_sampling()
-
-        # THEN the energy grid is read, as on every model evaluation
-        with patch.object(
-            Experiment, '_masks_signature', side_effect=AssertionError('masks checked')
-        ):
-            energy = analysis1d._masked_energy
-
-        # EXPECT it came from the cache, without fingerprinting the masks
-        assert energy is not None
 
     def test_fit_with_every_point_masked_raises(self, analysis1d):
         # WHEN

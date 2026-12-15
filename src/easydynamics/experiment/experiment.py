@@ -82,9 +82,6 @@ class Experiment(EasyDynamicsBase):
         self._state_version = 0
         # The dimensions of the last rebin, redone when the masks change. None when not rebinned.
         self._rebin_dimensions = None
-        # A fingerprint of the data's masks when the binned data was last made, to notice masks
-        # changed directly on experiment.data.masks.
-        self._masks_at_binning = None
 
         self._data = None
         self._binned_data = None
@@ -114,13 +111,15 @@ class Experiment(EasyDynamicsBase):
         int
             The current state version.
         """
-        self._sync_masks()
         return self._state_version
 
     @property
     def data(self) -> sc.DataArray | None:
         """
         Get the dataset associated with this experiment.
+
+        Do not change it in place, as the binned data and any analysis may not notice. Use
+        :meth:`mask` and :meth:`remove_mask` to change its masks, or assign a new dataset.
 
         Returns
         -------
@@ -161,7 +160,6 @@ class Experiment(EasyDynamicsBase):
         sc.DataArray | None
             The binned dataset associated with this experiment, or None if no data is loaded.
         """
-        self._sync_masks()
         return self._binned_data
 
     @binned_data.setter
@@ -404,8 +402,10 @@ class Experiment(EasyDynamicsBase):
 
         The mask is stored on :attr:`data` as a scipp mask, so plots show the masked points, and
         the last rebin is redone so that the binned data leaves them out too. Masking a name that
-        is already in use replaces that mask. Changing ``experiment.data.masks`` directly has the
-        same effect; this method adds a check that the condition fits the data.
+        is already in use replaces that mask. Masks already on the data when it is given to the
+        experiment work too, but later ones must be set with this method: one set directly on
+        ``experiment.data.masks`` may be ignored, and one set on :attr:`binned_data` is lost when
+        that is next rebuilt.
 
         Parameters
         ----------
@@ -420,12 +420,10 @@ class Experiment(EasyDynamicsBase):
         Raises
         ------
         TypeError
-            If ``name`` is not a string or ``condition`` is not a boolean sc.Variable.
+            If ``condition`` is not a boolean sc.Variable.
         ValueError
             If there is no data, or ``condition`` does not fit the data's shape.
         """
-        if not isinstance(name, str):
-            raise TypeError(f'Mask name must be a string, not {type(name).__name__}')
         if not isinstance(condition, sc.Variable) or condition.dtype != sc.DType.bool:
             raise TypeError('condition must be a boolean sc.Variable.')
         if self._data is None:
@@ -452,12 +450,11 @@ class Experiment(EasyDynamicsBase):
 
         Raises
         ------
-        KeyError
-            If there is no mask with that name.
+        ValueError
+            If there is no data.
         """
-        if self._data is None or name not in self._data.masks:
-            masks = [] if self._data is None else list(self._data.masks)
-            raise KeyError(f'No mask named {name!r}; the masks are {masks}')
+        if self._data is None:
+            raise ValueError('No data to remove a mask from.')
 
         del self._data.masks[name]
         self._refresh_binned_data()
@@ -523,7 +520,6 @@ class Experiment(EasyDynamicsBase):
         binned_data = self._convert_to_bin_centers(binned_data)
         binned_data.masks['no_data'] = ~sc.isfinite(binned_data.data)
         self._binned_data = binned_data
-        self._masks_at_binning = self._masks_signature()
         self._rebin_dimensions = dim_copy
         self._state_version += 1
 
@@ -637,51 +633,12 @@ class Experiment(EasyDynamicsBase):
     # private methods
     ###########
 
-    def _masks_signature(self) -> tuple | None:
-        """
-        Fingerprint the data's masks, to notice when they change.
-
-        Returns
-        -------
-        tuple | None
-            The name, dimensions and contents of each mask, or None without data.
-        """
-        if self._data is None:
-            return None
-        return tuple(
-            (name, mask.dims, hash(mask.values.tobytes()))
-            for name, mask in self._data.masks.items()
-        )
-
-    def _sync_masks(self) -> None:
-        """
-        Redo the binning if the data's masks were changed directly since it was last done.
-
-        Raises
-        ------
-        ValueError
-            If a mask was set on the binned data, which is rebuilt from the data and would lose it.
-        """
-        if self._data is None:
-            return
-        if self._binned_data is not None and self._binned_data is not self._data:
-            extra = set(self._binned_data.masks) - set(self._data.masks) - {'no_data'}
-            if extra:
-                raise ValueError(
-                    f'Masks {sorted(extra)} were set on experiment.binned_data, which is rebuilt '
-                    'from experiment.data and would lose them. Set them with experiment.mask(), '
-                    'or on experiment.data.masks, instead.'
-                )
-        if self._masks_signature() != self._masks_at_binning:
-            self._refresh_binned_data()
-
     def _refresh_binned_data(self) -> None:
         """Make the binned data again after the data or its masks changed, redoing any rebin."""
         if self._rebin_dimensions is not None:
             self.rebin(self._rebin_dimensions)
         else:
             self._binned_data = self._convert_to_bin_centers(self._data)
-            self._masks_at_binning = self._masks_signature()
             self._state_version += 1
 
     @staticmethod

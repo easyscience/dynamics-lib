@@ -433,13 +433,8 @@ class TestExperiment:
 
     def test_remove_mask_unknown_name_raises(self, experiment_with_data):
         # THEN EXPECT
-        with pytest.raises(KeyError, match="No mask named 'nope'"):
+        with pytest.raises(KeyError, match='nope'):
             experiment_with_data.remove_mask('nope')
-
-    def test_mask_name_not_string_raises(self, experiment_with_data):
-        # THEN EXPECT
-        with pytest.raises(TypeError, match='Mask name must be a string'):
-            experiment_with_data.mask(1, sc.array(dims=['Q'], values=[True, False, False]))
 
     @pytest.mark.parametrize(
         'condition',
@@ -450,6 +445,11 @@ class TestExperiment:
         # THEN EXPECT
         with pytest.raises(TypeError, match=r'boolean sc\.Variable'):
             experiment_with_data.mask('bad', condition)
+
+    def test_remove_mask_without_data_raises(self):
+        # THEN EXPECT
+        with pytest.raises(ValueError, match='No data to remove a mask from'):
+            Experiment().remove_mask('bad')
 
     def test_mask_without_data_raises(self):
         # THEN EXPECT
@@ -468,54 +468,6 @@ class TestExperiment:
         # THEN EXPECT
         with pytest.raises(ValueError, match='do not fit the data'):
             experiment_with_data.mask('bad', condition)
-
-    def test_mask_set_directly_on_the_data_reaches_fits(self, experiment_with_data):
-        # WHEN
-        version = experiment_with_data.state_version
-        energy = experiment_with_data.data.coords['energy']
-
-        # THEN
-        experiment_with_data.data.masks['high'] = energy > sc.scalar(25.0, unit='meV')
-
-        # EXPECT
-        x, _, _, _ = experiment_with_data.extract_x_y_weights_only_finite(Q_index=0)
-        np.testing.assert_array_equal(x, [10.0, 20.0])
-        assert experiment_with_data.state_version != version
-
-    def test_mask_set_directly_after_rebin_redoes_the_rebin(self):
-        # WHEN
-        experiment = Experiment(data=self._rebin_input())
-        experiment.rebin({'energy': 3})
-        energy = experiment.data.coords['energy']
-
-        # THEN
-        experiment.data.masks['first'] = energy < sc.scalar(0.5, unit='meV')
-
-        # EXPECT the rebin is redone with the mask, as with mask()
-        assert experiment.binned_data.sizes['energy'] == 3
-        np.testing.assert_allclose(experiment.binned_data.values[:, 0], [1.0, 7.0])
-
-    def test_mask_changed_in_place_is_noticed(self, experiment_with_data):
-        # WHEN
-        experiment_with_data.mask('bad', sc.array(dims=['energy'], values=[False, False, False]))
-
-        # THEN
-        experiment_with_data.data.masks['bad'].values[0] = True
-
-        # EXPECT
-        x, _, _, _ = experiment_with_data.extract_x_y_weights_only_finite(Q_index=0)
-        np.testing.assert_array_equal(x, [20.0, 30.0])
-
-    def test_mask_set_on_rebinned_data_raises(self):
-        # WHEN a mask is set on the binned data, which a rebin rebuilds from the data
-        experiment = Experiment(data=self._rebin_input())
-        experiment.rebin({'energy': 3})
-        bad = sc.array(dims=['energy'], values=[True, False, False])
-        experiment.binned_data.masks['bad'] = bad
-
-        # THEN EXPECT
-        with pytest.raises(ValueError, match=r'were set on experiment\.binned_data'):
-            experiment.extract_x_y_weights_only_finite(Q_index=0)
 
     def test_state_version_changes_when_the_data_does(self, experiment_with_data):
         # WHEN
