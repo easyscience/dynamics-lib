@@ -168,6 +168,13 @@ installed using `pip`. To do so, use the following command:
 pip install easydynamics
 ```
 
+This does not install Jupyter. To also install JupyterLab and the
+kernels needed to run notebooks, add the `notebook` extra:
+
+```txt
+pip install 'easydynamics[notebook]'
+```
+
 To install a specific version of EasyDynamics, e.g., 1.0.3:
 
 ```txt

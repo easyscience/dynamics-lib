@@ -32,16 +32,18 @@ dependencies = [
   'pooch',                                         # Data downloader
   'darkdetect',                                    # Detecting dark mode (system-level)
   'plopp>=26.9.0',                                 # Plotting library
-  'jupyterlab',                                    # Jupyter notebooks
-  'pixi-kernel',                                   # Pixi Jupyter kernel
-  'ipykernel',                                     # Jupyter kernel (required for running notebooks)
   'ipywidgets',                                    # Widgets (needed for interactive matplotlib backends)
   'ipympl',                                        # Matplotlib Jupyter widget backend (%matplotlib widget)
-  'IPython',                                       # Interactive Python shell
   'sympy',                                         # Symbolic mathematics (used for expression components)
 ]
 
 [project.optional-dependencies]
+notebook = [
+  'jupyterlab',                       # Jupyter notebooks
+  'pixi-kernel',                      # Pixi Jupyter kernel
+  'ipykernel',                        # Jupyter kernel (required for running notebooks)
+  'IPython',                          # Interactive Python shell
+]
 dev = [
   'GitPython',                        # Interact with Git repositories
   'build',                            # Building the package
