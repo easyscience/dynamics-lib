@@ -363,6 +363,38 @@ class TestExperiment:
         ):
             experiment.rebin({'Q': [0.5, 1.0, 1.5], 'energy': 7})
 
+    def test_reset_binning_goes_back_to_the_loaded_bins(self):
+        # WHEN the data is rebinned and then masked
+        experiment = Experiment(data=self._rebin_input())
+        energy = experiment.energy.copy()
+        experiment.rebin({'Q': 1, 'energy': 3})
+        experiment.mask('first', experiment.data.coords['energy'] < sc.scalar(0.5, unit='meV'))
+
+        # THEN
+        experiment.reset_binning()
+
+        # EXPECT the loaded bins, with the mask
+        assert sc.identical(experiment.energy, energy)
+        np.testing.assert_array_equal(experiment.binned_data.values, experiment.data.values)
+        assert 'first' in experiment.binned_data.masks
+
+    def test_masking_after_reset_binning_does_not_redo_the_rebin(self):
+        # WHEN
+        experiment = Experiment(data=self._rebin_input())
+        experiment.rebin({'energy': 3})
+        experiment.reset_binning()
+
+        # THEN
+        experiment.mask('bad_Q', sc.array(dims=['Q'], values=[True, False]))
+
+        # EXPECT
+        assert experiment.binned_data.sizes['energy'] == 6
+
+    def test_reset_binning_without_data_raises(self):
+        # THEN EXPECT
+        with pytest.raises(ValueError, match='No data to reset the binning of'):
+            Experiment().reset_binning()
+
     ##############
     # test masking
     ##############

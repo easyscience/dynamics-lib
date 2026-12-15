@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 
 import warnings
+from collections.abc import Callable
 from copy import copy
 from typing import Any
 
@@ -264,7 +265,8 @@ class Analysis(AnalysisBase):
         If Q values change (in count or magnitude), ``confirm=True`` is required. This clears Q
         from ``sample_model`` and ``instrument_model`` (including resolution and background
         sub-models) so they can accept the new Q values when the analysis list is next rebuilt.
-        Nothing is changed if an error is raised.
+        Nothing is changed if an error is raised, as when a resolution made with
+        ``ResolutionModel.from_sample_model`` refuses to give up its Q.
 
         Parameters
         ----------
@@ -274,20 +276,48 @@ class Analysis(AnalysisBase):
         confirm : bool, default=False
             Must be ``True`` when rebinning changes the Q values (count or magnitude), since this
             clears Q from all models. Raises ``ValueError`` otherwise.
+        """
+        self._change_binning(lambda: self.experiment.rebin(dimensions), confirm=confirm)
+
+    def reset_binning(self, confirm: bool = False) -> None:
+        """
+        Undo any rebinning of the experiment data, going back to the bins it was loaded with.
+
+        Masks are kept. As with :meth:`rebin`, ``confirm=True`` is required if this changes the Q
+        values, since it clears Q from the models.
+
+        Parameters
+        ----------
+        confirm : bool, default=False
+            Must be ``True`` when going back changes the Q values (count or magnitude), since this
+            clears Q from all models. Raises ``ValueError`` otherwise.
+        """
+        self._change_binning(self.experiment.reset_binning, confirm=confirm)
+
+    def _change_binning(self, change: Callable[[], None], confirm: bool) -> None:
+        """
+        Change the experiment's binning and update the analysis, or change nothing on an error.
+
+        Parameters
+        ----------
+        change : Callable[[], None]
+            Changes the binning of the experiment.
+        confirm : bool
+            Whether Q may be cleared from the models if the Q values change.
 
         Raises
         ------
         ValueError
-            If rebinning changes Q and ``confirm`` is not ``True``.
+            If the Q values change and ``confirm`` is not ``True``.
         RuntimeError
-            If rebinning changes Q and a model cannot give up its Q, as for a resolution made with
+            If the Q values change and a model cannot give up its Q, as for a resolution made with
             ``ResolutionModel.from_sample_model``.
         """
         old_Q = np.asarray(self.Q.values) if self.Q is not None else None
         old_binned_data = self.experiment._binned_data  # ruff: ignore[private-member-access]
         old_rebin_dimensions = self.experiment._rebin_dimensions  # ruff: ignore[private-member-access]
 
-        self.experiment.rebin(dimensions)
+        change()
         new_Q = np.asarray(self.Q.values) if self.Q is not None else None
 
         q_changed = (

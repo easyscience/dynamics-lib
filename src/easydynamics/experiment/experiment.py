@@ -523,6 +523,20 @@ class Experiment(EasyDynamicsBase):
         self._rebin_dimensions = dim_copy
         self._state_version += 1
 
+    def reset_binning(self) -> None:
+        """
+        Undo any rebinning, going back to the bins the data was loaded with. Masks are kept.
+
+        Raises
+        ------
+        ValueError
+            If there is no data.
+        """
+        if self._data is None:
+            raise ValueError('No data to reset the binning of. Please load data first.')
+        self._rebin_dimensions = None
+        self._refresh_binned_data()
+
     ###########
     # other methods
     ###########
