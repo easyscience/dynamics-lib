@@ -16260,9 +16260,9 @@ construction:
 relabelled later with <code>set_unit</code> (the numeric value is kept as-is). When units are in use,
 the unit of the evaluated expression is derived from the parameter units and x_unit (see
 <code>output_unit</code>). A derived unit that differs from y_unit but is convertible to it is handled
-automatically: the expression is evaluated in a coherent (SI) scale, so parameter units of
-mixed scales combine correctly, and the result is expressed in y_unit. A warning is issued only
-when the derived unit is dimensionally incompatible with y_unit:
+automatically: the result is expressed in y_unit. Parameter units of mixed scales combine
+correctly, also inside sums and function arguments. A warning is issued only when the derived
+unit is dimensionally incompatible with y_unit:
 <div class="language-python highlight"><pre><span></span><code><span class="n">expr</span> <span class="o">=</span> <span class="n">edyn</span><span class="o">.</span><span class="n">ExpressionComponent</span><span class="p">(</span>
     <span class="s1">'A * exp(-(x - x0)**2 / (2*sigma**2))'</span><span class="p">,</span>
     <span class="n">parameters</span><span class="o">=</span><span class="p">{</span><span class="s1">'A'</span><span class="p">:</span> <span class="mi">10</span><span class="p">,</span> <span class="s1">'x0'</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span> <span class="s1">'sigma'</span><span class="p">:</span> <span class="mi">1</span><span class="p">},</span>
@@ -16858,24 +16858,6 @@ the expression.</p>
             </td>
           </tr>
           <tr class="doc-section-item">
-            <td><code><a class="autorefs autorefs-internal" title="&lt;code class=&quot;highlight language-python&quot;&gt;&lt;span class=&quot;n&quot;&gt;parameters&lt;/span&gt;&lt;/code&gt;
-
-  &lt;span class=&quot;doc doc-labels&quot;&gt;
-      &lt;small class=&quot;doc doc-label doc-label-property&quot;&gt;&lt;code&gt;property&lt;/code&gt;&lt;/small&gt;
-  &lt;/span&gt; (&lt;code&gt;easydynamics.sample_model.ExpressionComponent.parameters&lt;/code&gt;)" href="#easydynamics.sample_model.ExpressionComponent.parameters">parameters</a></code></td>
-            <td>
-                  <code><span title="dict">dict</span>[<span title="str">str</span>, <span title="easydynamics.variable.Parameter">Parameter</span>]</code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>Get the parameters of the expression.</p>
-<!-- prettier-ignore-start -->
-
-<!-- prettier-ignore-end -->
-              </div>
-            </td>
-          </tr>
-          <tr class="doc-section-item">
             <td><code><a class="autorefs autorefs-internal" title="&lt;code class=&quot;highlight language-python&quot;&gt;&lt;span class=&quot;n&quot;&gt;constants&lt;/span&gt;&lt;/code&gt;
 
   &lt;span class=&quot;doc doc-labels&quot;&gt;
@@ -17198,58 +17180,6 @@ the expression.</p>
             <td>
               <div class="doc-md-description">
                 <p>The original expression string provided at initialization.</p>
-<!-- prettier-ignore-start -->
-
-<!-- prettier-ignore-end -->
-              </div>
-            </td>
-          </tr>
-      </tbody>
-    </table>
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-attribute">
-
-
-
-<h5 id="easydynamics.sample_model.ExpressionComponent.parameters" class="doc doc-heading">
-            <code class="highlight language-python"><span class="n">parameters</span></code>
-
-  <span class="doc doc-labels">
-      <small class="doc doc-label doc-label-property"><code>property</code></small>
-  </span>
-
-</h5>
-
-
-    <div class="doc doc-contents ">
-
-        <p>Get the parameters of the expression.</p>
-<!-- prettier-ignore-start -->
-
-<!-- prettier-ignore-end -->
-
-
-    <p><span class="doc-section-title">Returns:</span></p>
-    <table>
-      <thead>
-        <tr>
-          <th>Type</th>
-          <th>Description</th>
-        </tr>
-      </thead>
-      <tbody>
-          <tr class="doc-section-item">
-            <td>
-                  <code><span title="dict">dict</span>[<span title="str">str</span>, <span title="easydynamics.variable.Parameter">Parameter</span>]</code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>The parameters keyed by their symbol in the expression, which stays the same if a
-Parameter is renamed.</p>
 <!-- prettier-ignore-start -->
 
 <!-- prettier-ignore-end -->
@@ -67674,9 +67604,9 @@ construction:
 relabelled later with <code>set_unit</code> (the numeric value is kept as-is). When units are in use,
 the unit of the evaluated expression is derived from the parameter units and x_unit (see
 <code>output_unit</code>). A derived unit that differs from y_unit but is convertible to it is handled
-automatically: the expression is evaluated in a coherent (SI) scale, so parameter units of
-mixed scales combine correctly, and the result is expressed in y_unit. A warning is issued only
-when the derived unit is dimensionally incompatible with y_unit:
+automatically: the result is expressed in y_unit. Parameter units of mixed scales combine
+correctly, also inside sums and function arguments. A warning is issued only when the derived
+unit is dimensionally incompatible with y_unit:
 <div class="language-python highlight"><pre><span></span><code><span class="n">expr</span> <span class="o">=</span> <span class="n">edyn</span><span class="o">.</span><span class="n">ExpressionComponent</span><span class="p">(</span>
     <span class="s1">'A * exp(-(x - x0)**2 / (2*sigma**2))'</span><span class="p">,</span>
     <span class="n">parameters</span><span class="o">=</span><span class="p">{</span><span class="s1">'A'</span><span class="p">:</span> <span class="mi">10</span><span class="p">,</span> <span class="s1">'x0'</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span> <span class="s1">'sigma'</span><span class="p">:</span> <span class="mi">1</span><span class="p">},</span>
@@ -68272,24 +68202,6 @@ the expression.</p>
             </td>
           </tr>
           <tr class="doc-section-item">
-            <td><code><a class="autorefs autorefs-internal" title="&lt;code class=&quot;highlight language-python&quot;&gt;&lt;span class=&quot;n&quot;&gt;parameters&lt;/span&gt;&lt;/code&gt;
-
-  &lt;span class=&quot;doc doc-labels&quot;&gt;
-      &lt;small class=&quot;doc doc-label doc-label-property&quot;&gt;&lt;code&gt;property&lt;/code&gt;&lt;/small&gt;
-  &lt;/span&gt; (&lt;code&gt;easydynamics.sample_model.components.ExpressionComponent.parameters&lt;/code&gt;)" href="#easydynamics.sample_model.components.ExpressionComponent.parameters">parameters</a></code></td>
-            <td>
-                  <code><span title="dict">dict</span>[<span title="str">str</span>, <span title="easydynamics.variable.Parameter">Parameter</span>]</code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>Get the parameters of the expression.</p>
-<!-- prettier-ignore-start -->
-
-<!-- prettier-ignore-end -->
-              </div>
-            </td>
-          </tr>
-          <tr class="doc-section-item">
             <td><code><a class="autorefs autorefs-internal" title="&lt;code class=&quot;highlight language-python&quot;&gt;&lt;span class=&quot;n&quot;&gt;constants&lt;/span&gt;&lt;/code&gt;
 
   &lt;span class=&quot;doc doc-labels&quot;&gt;
@@ -68612,58 +68524,6 @@ the expression.</p>
             <td>
               <div class="doc-md-description">
                 <p>The original expression string provided at initialization.</p>
-<!-- prettier-ignore-start -->
-
-<!-- prettier-ignore-end -->
-              </div>
-            </td>
-          </tr>
-      </tbody>
-    </table>
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-attribute">
-
-
-
-<h7 id="easydynamics.sample_model.components.ExpressionComponent.parameters" class="doc doc-heading">
-            <code class="highlight language-python"><span class="n">parameters</span></code>
-
-  <span class="doc doc-labels">
-      <small class="doc doc-label doc-label-property"><code>property</code></small>
-  </span>
-
-</h7>
-
-
-    <div class="doc doc-contents ">
-
-        <p>Get the parameters of the expression.</p>
-<!-- prettier-ignore-start -->
-
-<!-- prettier-ignore-end -->
-
-
-    <p><span class="doc-section-title">Returns:</span></p>
-    <table>
-      <thead>
-        <tr>
-          <th>Type</th>
-          <th>Description</th>
-        </tr>
-      </thead>
-      <tbody>
-          <tr class="doc-section-item">
-            <td>
-                  <code><span title="dict">dict</span>[<span title="str">str</span>, <span title="easydynamics.variable.Parameter">Parameter</span>]</code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>The parameters keyed by their symbol in the expression, which stays the same if a
-Parameter is renamed.</p>
 <!-- prettier-ignore-start -->
 
 <!-- prettier-ignore-end -->
@@ -87812,9 +87672,9 @@ construction:
 relabelled later with <code>set_unit</code> (the numeric value is kept as-is). When units are in use,
 the unit of the evaluated expression is derived from the parameter units and x_unit (see
 <code>output_unit</code>). A derived unit that differs from y_unit but is convertible to it is handled
-automatically: the expression is evaluated in a coherent (SI) scale, so parameter units of
-mixed scales combine correctly, and the result is expressed in y_unit. A warning is issued only
-when the derived unit is dimensionally incompatible with y_unit:
+automatically: the result is expressed in y_unit. Parameter units of mixed scales combine
+correctly, also inside sums and function arguments. A warning is issued only when the derived
+unit is dimensionally incompatible with y_unit:
 <div class="language-python highlight"><pre><span></span><code><span class="n">expr</span> <span class="o">=</span> <span class="n">edyn</span><span class="o">.</span><span class="n">ExpressionComponent</span><span class="p">(</span>
     <span class="s1">'A * exp(-(x - x0)**2 / (2*sigma**2))'</span><span class="p">,</span>
     <span class="n">parameters</span><span class="o">=</span><span class="p">{</span><span class="s1">'A'</span><span class="p">:</span> <span class="mi">10</span><span class="p">,</span> <span class="s1">'x0'</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span> <span class="s1">'sigma'</span><span class="p">:</span> <span class="mi">1</span><span class="p">},</span>
@@ -88315,24 +88175,6 @@ the expression.</p>
             </td>
           </tr>
           <tr class="doc-section-item">
-            <td><code><a class="autorefs autorefs-internal" title="&lt;code class=&quot;highlight language-python&quot;&gt;&lt;span class=&quot;n&quot;&gt;parameters&lt;/span&gt;&lt;/code&gt;
-
-  &lt;span class=&quot;doc doc-labels&quot;&gt;
-      &lt;small class=&quot;doc doc-label doc-label-property&quot;&gt;&lt;code&gt;property&lt;/code&gt;&lt;/small&gt;
-  &lt;/span&gt; (&lt;code&gt;easydynamics.sample_model.components.expression_component.ExpressionComponent.parameters&lt;/code&gt;)" href="#easydynamics.sample_model.components.expression_component.ExpressionComponent.parameters">parameters</a></code></td>
-            <td>
-                  <code><span title="dict">dict</span>[<span title="str">str</span>, <span title="easydynamics.variable.Parameter">Parameter</span>]</code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>Get the parameters of the expression.</p>
-<!-- prettier-ignore-start -->
-
-<!-- prettier-ignore-end -->
-              </div>
-            </td>
-          </tr>
-          <tr class="doc-section-item">
             <td><code><a class="autorefs autorefs-internal" title="&lt;code class=&quot;highlight language-python&quot;&gt;&lt;span class=&quot;n&quot;&gt;constants&lt;/span&gt;&lt;/code&gt;
 
   &lt;span class=&quot;doc doc-labels&quot;&gt;
@@ -88516,58 +88358,6 @@ the expression.</p>
             <td>
               <div class="doc-md-description">
                 <p>The original expression string provided at initialization.</p>
-<!-- prettier-ignore-start -->
-
-<!-- prettier-ignore-end -->
-              </div>
-            </td>
-          </tr>
-      </tbody>
-    </table>
-
-    </div>
-
-</div>
-
-<div class="doc doc-object doc-attribute">
-
-
-
-<h9 id="easydynamics.sample_model.components.expression_component.ExpressionComponent.parameters" class="doc doc-heading">
-            <code class="highlight language-python"><span class="n">parameters</span></code>
-
-  <span class="doc doc-labels">
-      <small class="doc doc-label doc-label-property"><code>property</code></small>
-  </span>
-
-</h9>
-
-
-    <div class="doc doc-contents ">
-
-        <p>Get the parameters of the expression.</p>
-<!-- prettier-ignore-start -->
-
-<!-- prettier-ignore-end -->
-
-
-    <p><span class="doc-section-title">Returns:</span></p>
-    <table>
-      <thead>
-        <tr>
-          <th>Type</th>
-          <th>Description</th>
-        </tr>
-      </thead>
-      <tbody>
-          <tr class="doc-section-item">
-            <td>
-                  <code><span title="dict">dict</span>[<span title="str">str</span>, <span title="easydynamics.variable.Parameter">Parameter</span>]</code>
-            </td>
-            <td>
-              <div class="doc-md-description">
-                <p>The parameters keyed by their symbol in the expression, which stays the same if a
-Parameter is renamed.</p>
 <!-- prettier-ignore-start -->
 
 <!-- prettier-ignore-end -->
