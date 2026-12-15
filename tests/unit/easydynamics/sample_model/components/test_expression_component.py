@@ -374,6 +374,22 @@ class TestExpressionComponent:
         expected = np.array([-0.84270079, 0.0, 0.84270079])  # erf(-1), erf(0), erf(1)
         np.testing.assert_allclose(result, expected, rtol=1e-5)
 
+    @pytest.mark.parametrize(
+        ('expression', 'expected'),
+        [
+            ('E * x + e', np.e * 0.5 + 2.0),
+            ('exp(1) * x + e', np.e * 0.5 + 2.0),
+            ('arcsin * asin(x)', 2.0 * np.arcsin(0.5)),
+        ],
+    )
+    def test_parameter_named_as_generated_code(self, expression, expected):
+        # WHEN a parameter has the name numpy uses for a constant or function in the expression
+        name = 'arcsin' if 'arcsin' in expression else 'e'
+        expr = ExpressionComponent(expression, parameters={name: 2.0})
+
+        # THEN EXPECT
+        np.testing.assert_allclose(expr.evaluate(np.array([0.5])), [expected])
+
     def test_evaluate_raises_when_input_unit_differs_from_x_unit(self):
         # WHEN an ExpressionComponent with x_unit meV
         expr = ExpressionComponent('A * x', parameters={'A': 2.0}, x_unit='meV')
