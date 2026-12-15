@@ -667,8 +667,14 @@ class Experiment(EasyDynamicsBase):
         # If variances are not provided, set them to 1 to make all weights be 1
         var = np.ones_like(y) if data.variances is None else data.variances
 
-        if np.any(var == 0):
-            raise ValueError('Cannot compute weights: some variances are zero.')
+        zero = x[var == 0]
+        if zero.size > 0:
+            raise ValueError(
+                f'Cannot compute weights: some variances are zero. At Q_index {Q_index} there are '
+                f'{zero.size}, the first at energy {zero[0]:g} {data.coords["energy"].unit}. Mask '
+                'those points, or give them an error with the min_error option of the '
+                'easydynamics.io loaders.'
+            )
 
         weights = 1.0 / var**0.5
 
