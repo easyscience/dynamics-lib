@@ -44,8 +44,8 @@ def load_spe(
     them into fewer Q bins, or to put several runs on the same Q axis, use ``Experiment.rebin``
     with the same Q bin edges for every run.
 
-    Detectors that were masked in the reduction, written with an intensity of -1e30, are set to NaN
-    and masked by a ``'null_data'`` mask.
+    Detectors that were masked in the reduction, written with an intensity of -1e30, are set to
+    NaN, which fits and rebinning leave out.
 
     Examples
     --------
@@ -111,12 +111,14 @@ def load_spe(
     Q = 4.0 * np.pi * np.sin(np.radians(np.abs(phi)) / 2.0) / wavelength
     order = np.argsort(Q, kind='stable')
 
-    null = intensity[order] <= _NULL_DATA
+    null = intensity <= _NULL_DATA
+    intensity[null] = np.nan
+    error[null] = np.nan
     data = sc.DataArray(
         data=sc.array(
             dims=['Q', 'energy'],
-            values=np.where(null, np.nan, intensity[order]),
-            variances=np.where(null, np.nan, error[order] ** 2),
+            values=intensity[order],
+            variances=error[order] ** 2,
         ),
         coords={
             'Q': sc.array(dims=['Q'], values=Q[order], unit='1/angstrom'),
@@ -124,9 +126,6 @@ def load_spe(
             'scattering_angle': sc.array(dims=['Q'], values=phi[order], unit='deg'),
         },
     )
-    if null.any():
-        data.masks['null_data'] = sc.array(dims=['Q', 'energy'], values=null)
-
     apply_min_error(data, min_error)
     return data
 

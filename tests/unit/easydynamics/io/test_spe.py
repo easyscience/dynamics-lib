@@ -115,22 +115,15 @@ class TestLoadSpe:
         with pytest.raises(ValueError, match='placeholder numbers'):
             load_spe(path, wavelength=4.0)
 
-    def test_masked_detector_is_nan_and_masked(self):
+    def test_masked_detector_is_nan(self):
         # THEN
         data = load_spe(SPE)
 
         # EXPECT the detector written as -1e30 at 35 degrees
-        null = data.masks['null_data'].values
+        null = np.isnan(data.values)
         np.testing.assert_array_equal(null.all(axis=1), [False, False, True, False, False])
-        assert np.isnan(data.values[2]).all()
+        assert null.sum() == data.sizes['energy']
         assert np.isnan(data.variances[2]).all()
-
-    def test_no_mask_without_masked_detectors(self):
-        # THEN
-        data = load_spe(CENTRES, wavelength=4.0)
-
-        # EXPECT
-        assert dict(data.masks) == {}
 
     def test_result_can_be_rebinned_in_Q(self):
         # WHEN
