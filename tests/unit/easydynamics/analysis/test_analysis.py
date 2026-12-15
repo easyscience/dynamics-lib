@@ -1059,6 +1059,31 @@ class TestAnalysis:
         # EXPECT
         mock_invalidate.assert_called_once()
 
+    def test_bayesian_is_invalidated_when_the_experiment_is_masked(self, analysis):
+        # WHEN the data is masked on the experiment itself, after the sampler was built
+        sampler = analysis.bayesian
+        analysis._prepare_for_sampling()
+        analysis.experiment.mask('bad_Q', sc.array(dims=['Q'], values=[False, True, False]))
+
+        # THEN
+        with patch.object(sampler, 'invalidate') as mock_invalidate:
+            analysis._prepare_for_sampling()
+
+        # EXPECT
+        mock_invalidate.assert_called_once()
+
+    @pytest.mark.parametrize('simultaneously', [False, True], ids=['independent', 'simultaneous'])
+    def test_fit_with_a_fully_masked_Q_raises(self, analysis, simultaneously):
+        # WHEN
+        analysis.experiment.mask('bad_Q', sc.array(dims=['Q'], values=[False, True, False]))
+
+        # THEN EXPECT
+        with pytest.raises(ValueError, match='Q_index 1 has no data to fit'):
+            if simultaneously:
+                analysis._fit_all_Q_simultaneously()
+            else:
+                analysis._fit_all_Q_independently()
+
     def test_bayesian_is_invalidated_when_the_sample_model_changes(self, analysis):
         # WHEN
         sampler = analysis.bayesian
@@ -1344,6 +1369,22 @@ class TestAnalysis:
         assert analysis._analysis_list_is_dirty is True
         assert result == []
 
+    def test_zero_variance_blocks_only_the_fit_of_its_own_Q(self, analysis):
+        # WHEN one point at the first Q has zero variance, so it cannot be weighted
+        data = analysis.experiment.data.copy()
+        data.variances[0, 1] = 0.0
+        analysis.experiment = Experiment(data=data)
+
+        # THEN
+        model = analysis.calculate()
+        result = analysis.fit(Q_index=1)
+
+        # EXPECT evaluating the model needs no weights
+        assert len(model) == 3
+        assert result is not None
+        with pytest.raises(ValueError, match='variances are zero'):
+            analysis.fit(Q_index=0)
+
     def test_rebin_marks_analysis_list_dirty(self, analysis):
         # WHEN - force build of analysis_list so it is no longer dirty
         _ = analysis.analysis_list
@@ -1405,6 +1446,19 @@ class TestAnalysis:
         # EXPECT - experiment Q was rolled back; analysis is unchanged
         assert sc.allclose(analysis.Q, old_Q)
         assert len(analysis.analysis_list) == 3
+
+    def test_rebin_rolls_back_the_remembered_rebin_on_failed_confirm(self, analysis):
+        # WHEN
+        analysis.rebin({'energy': 3})
+
+        with pytest.raises(ValueError, match='confirm=True'):
+            analysis.rebin({'Q': 1})
+
+        # THEN a mask redoes the last rebin
+        analysis.experiment.mask('bad_Q', sc.array(dims=['Q'], values=[True, False, False]))
+
+        # EXPECT it is the kept rebin that is redone, not the refused one
+        assert analysis.experiment.binned_data.sizes['Q'] == 3
 
     def test_rebin_without_Q_change_does_not_require_confirm(self, analysis):
         # WHEN - energy rebin leaves Q unchanged, so no confirm required

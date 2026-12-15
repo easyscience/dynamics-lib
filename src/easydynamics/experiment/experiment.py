@@ -77,31 +77,49 @@ class Experiment(EasyDynamicsBase):
             display_name=display_name,
             unique_name=unique_name,
         )
+        # Bumped whenever the data an analysis would fit changes, so analyses that cache
+        # anything derived from it can tell their cache is stale.
+        self._state_version = 0
+        # The dimensions of the last rebin, redone when the masks change. None when not rebinned.
+        self._rebin_dimensions = None
 
-        if data is None:
-            self._data = None
-        elif isinstance(data, str):
+        self._data = None
+        self._binned_data = None
+        if isinstance(data, str):
             self.load_hdf5(filename=data)
         elif isinstance(data, sc.DataArray):
-            self._validate_coordinates(data)
-            self._data = data
-        else:
+            self.data = data
+        elif data is not None:
             raise TypeError(
                 f'Data must be a sc.DataArray or a filename string, not {type(data).__name__}'
             )
-
-        self._binned_data = (
-            self._convert_to_bin_centers(self._data) if self._data is not None else None
-        )
 
     ###########
     # Properties
     ###########
 
     @property
+    def state_version(self) -> int:
+        """
+        Get a counter that changes whenever the data, its binning or its masks change.
+
+        Analyses compare it with the value they last saw to know when to rebuild what they derived
+        from the data.
+
+        Returns
+        -------
+        int
+            The current state version.
+        """
+        return self._state_version
+
+    @property
     def data(self) -> sc.DataArray | None:
         """
         Get the dataset associated with this experiment.
+
+        Do not change it in place, as the binned data and any analysis may not notice. Use
+        :meth:`mask` and :meth:`remove_mask` to change its masks, or assign a new dataset.
 
         Returns
         -------
@@ -129,9 +147,8 @@ class Experiment(EasyDynamicsBase):
             raise TypeError(f'Data must be a sc.DataArray, not {type(value).__name__}')
         self._validate_coordinates(value)
         self._data = value
-        self._binned_data = (
-            self._convert_to_bin_centers(self._data) if self._data is not None else None
-        )
+        self._rebin_dimensions = None
+        self._refresh_binned_data()
 
     @property
     def binned_data(self) -> sc.DataArray | None:
@@ -376,6 +393,71 @@ class Experiment(EasyDynamicsBase):
         """Remove the dataset from the experiment."""
         self._data = None
         self._binned_data = None
+        self._rebin_dimensions = None
+        self._state_version += 1
+
+    def mask(self, name: str, condition: sc.Variable) -> None:
+        """
+        Mask part of the data, so that fits and rebinning leave it out.
+
+        The mask is stored on :attr:`data` as a scipp mask, so plots show the masked points, and
+        the last rebin is redone so that the binned data leaves them out too. Masking a name that
+        is already in use replaces that mask. Masks already on the data when it is given to the
+        experiment work too, but later ones must be set with this method: one set directly on
+        ``experiment.data.masks`` may be ignored, and one set on :attr:`binned_data` is lost when
+        that is next rebuilt.
+
+        Parameters
+        ----------
+        name : str
+            Name of the mask.
+        condition : sc.Variable
+            Boolean variable that is True for the points to mask. Its dimensions must be some of
+            the data's, ``'Q'`` and ``'energy'``, with the same lengths, so build it from the
+            coordinates of :attr:`data` rather than of :attr:`binned_data`, e.g.
+            ``experiment.data.coords['energy'] > sc.scalar(1.0, unit='meV')``.
+
+        Raises
+        ------
+        TypeError
+            If ``condition`` is not a boolean sc.Variable.
+        ValueError
+            If there is no data, or ``condition`` does not fit the data's shape.
+        """
+        if not isinstance(condition, sc.Variable) or condition.dtype != sc.DType.bool:
+            raise TypeError('condition must be a boolean sc.Variable.')
+        if self._data is None:
+            raise ValueError('No data to mask. Please load data first.')
+        for dim in condition.dims:
+            if dim not in self._data.dims or condition.sizes[dim] != self._data.sizes[dim]:
+                raise ValueError(
+                    f'condition has sizes {condition.sizes}, which do not fit the data, with '
+                    f'sizes {self._data.sizes}. If it was built from bin-edge coordinates, build '
+                    'it from their midpoints, sc.midpoints(...), instead.'
+                )
+
+        self._data.masks[name] = condition.copy()
+        self._refresh_binned_data()
+
+    def remove_mask(self, name: str) -> None:
+        """
+        Remove a mask added with :meth:`mask`, or one the data was loaded with.
+
+        Parameters
+        ----------
+        name : str
+            Name of the mask.
+
+        Raises
+        ------
+        ValueError
+            If there is no data.
+        """
+        if self._data is None:
+            raise ValueError('No data to remove a mask from.')
+
+        del self._data.masks[name]
+        self._refresh_binned_data()
 
     def rebin(self, dimensions: dict[str, int | sc.Variable]) -> None:
         """
@@ -438,6 +520,8 @@ class Experiment(EasyDynamicsBase):
         binned_data = self._convert_to_bin_centers(binned_data)
         binned_data.masks['no_data'] = ~sc.isfinite(binned_data.data)
         self._binned_data = binned_data
+        self._rebin_dimensions = dim_copy
+        self._state_version += 1
 
     ###########
     # other methods
@@ -508,8 +592,9 @@ class Experiment(EasyDynamicsBase):
 
         data = self.binned_data
         if normalize:
-            # Divide by the values only: scipp cannot broadcast a divisor with variances.
-            data = data / sc.values(sc.nansum(data.data, dim='energy'))
+            # Divide by the values only: scipp cannot broadcast a divisor with variances. Summing
+            # the DataArray, not its data, leaves masked points out of the total.
+            data = data / sc.values(sc.nansum(data, dim='energy').data)
 
         plot_kwargs_defaults = {
             'title': self.display_name,
@@ -547,6 +632,14 @@ class Experiment(EasyDynamicsBase):
     ###########
     # private methods
     ###########
+
+    def _refresh_binned_data(self) -> None:
+        """Make the binned data again after the data or its masks changed, redoing any rebin."""
+        if self._rebin_dimensions is not None:
+            self.rebin(self._rebin_dimensions)
+        else:
+            self._binned_data = self._convert_to_bin_centers(self._data)
+            self._state_version += 1
 
     @staticmethod
     def _validate_coordinates(data: sc.DataArray) -> None:
@@ -703,4 +796,6 @@ class Experiment(EasyDynamicsBase):
         new_obj = self.__class__.from_dict(temp)
         if self.data is not None:
             new_obj.data = self.data.copy()
+            if self._rebin_dimensions is not None:
+                new_obj.rebin(dict(self._rebin_dimensions))
         return new_obj
