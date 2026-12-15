@@ -8,6 +8,60 @@ from numbers import Real
 
 import numpy as np
 import scipp as sc
+from numpy.typing import ArrayLike
+
+
+def spectra_to_data_array(
+    spectra: list[np.ndarray], Q: sc.Variable | ArrayLike, energy_unit: str
+) -> sc.DataArray:
+    """
+    Combine spectra read from a text file into one data array.
+
+    Parameters
+    ----------
+    spectra : list[np.ndarray]
+        One array of ``X, Y, E`` rows per spectrum, where X is energy transfer.
+    Q : sc.Variable | ArrayLike
+        Q of each spectrum, or Q bin edges, one more than there are spectra. A plain array is taken
+        to be in 1/angstrom; a ``sc.Variable`` is converted to it.
+    energy_unit : str
+        Unit of the X column.
+
+    Returns
+    -------
+    sc.DataArray
+        Dims ``('Q', 'energy')``, with ``Q`` in 1/angstrom and variances from the errors.
+
+    Raises
+    ------
+    ValueError
+        If the spectra do not share their X values, or ``Q`` is not one-dimensional with one value
+        per spectrum or one more.
+    """
+    energy = spectra[0][:, 0]
+    for spectrum in spectra[1:]:
+        if spectrum.shape != spectra[0].shape or not np.allclose(
+            spectrum[:, 0], energy, equal_nan=True
+        ):
+            raise ValueError('Every spectrum must have the same X values')
+
+    if isinstance(Q, sc.Variable):
+        Q = sc.to_unit(Q, '1/angstrom').values
+    Q = np.array(Q, dtype=float)
+    if Q.ndim != 1 or Q.size not in (len(spectra), len(spectra) + 1):
+        raise ValueError(
+            f'Q must be one-dimensional with {len(spectra)} values, one per spectrum, or '
+            f'{len(spectra) + 1} bin edges, not shape {Q.shape}'
+        )
+
+    rows = np.array(spectra)
+    return sc.DataArray(
+        data=sc.array(dims=['Q', 'energy'], values=rows[:, :, 1], variances=rows[:, :, 2] ** 2),
+        coords={
+            'Q': sc.array(dims=['Q'], values=Q, unit='1/angstrom'),
+            'energy': sc.array(dims=['energy'], values=energy, unit=energy_unit),
+        },
+    )
 
 
 def apply_min_error(data: sc.DataArray, min_error: float | None) -> None:
