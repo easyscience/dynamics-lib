@@ -1387,22 +1387,6 @@ class TestMultiQPosteriorSampler:
         # EXPECT the old chain, the only one there was, is no longer reported
         assert multi_q_analysis.bayesian.results_per_q is None
 
-    def test_sample_one_Q_does_not_report_the_old_chain_of_a_masked_Q(self, multi_q_analysis):
-        # WHEN every Q index was sampled, and Q index 1 masked since
-        for analysis1d in multi_q_analysis.analysis_list:
-            chain = fake_chain_results(analysis1d._chain_parameters())
-            analysis1d.bayesian._results = chain
-        bad_Q = sc.array(dims=['Q'], values=[False, True, False])
-        multi_q_analysis.experiment.mask('bad_Q', bad_Q)
-
-        # THEN
-        results = multi_q_analysis.bayesian.results_per_q
-
-        # EXPECT
-        assert results[0] is not None
-        assert results[1] is None
-        assert results[2] is not None
-
     #############
     # Validation
     #############

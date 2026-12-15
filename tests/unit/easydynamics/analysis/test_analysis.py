@@ -1311,10 +1311,8 @@ class TestAnalysis:
         assert result == fake_fit_result
 
     def test_fit_all_Q_simultaneously_with_nan_data(self):
-        # Regression test: energy must be sliced via sc.array(dims=['energy'], values=mask),
-        # NOT via energy[numpy_bool_array].  The bug: numpy booleans are treated as integer
-        # indices by scipp (True→1, False→0), so energy[[True,False,True]] returns 3 elements
-        # with wrong values instead of filtering to the 2 finite points.
+        # Regression test: scipp treats numpy booleans as integer indices, which gave 3 energies
+        # with wrong values instead of the 2 finite points.
 
         # WHEN: data with a NaN at index 1; finite energies are -1.0 and 1.0
         Q = sc.array(dims=['Q'], values=[1.0], unit='1/Angstrom')
@@ -1329,15 +1327,6 @@ class TestAnalysis:
         sample_model = SampleModel(components=Gaussian(name='G'))
         analysis = Analysis(experiment=experiment, sample_model=sample_model)
 
-        captured_energy = []
-        original_refresh = analysis.analysis_list[0].refresh_convolver
-
-        # Patch the refresh_convolver method to capture the energy passed to it
-        def capture_refresh(energy, **kwargs):
-            captured_energy.append(energy)
-            return original_refresh(energy=energy, **kwargs)
-
-        analysis.analysis_list[0].refresh_convolver = capture_refresh
         analysis.get_fit_functions = MagicMock(return_value=['fit_fn'])
 
         fake_fitter_instance = MagicMock()
@@ -1350,10 +1339,10 @@ class TestAnalysis:
         ):
             analysis._fit_all_Q_simultaneously()
 
-        # EXPECT: only the 2 finite energy points (-1.0, 1.0) were passed, not all 3
-        assert len(captured_energy) == 1
-        assert len(captured_energy[0]) == 2
-        np.testing.assert_array_equal(captured_energy[0].values, [-1.0, 1.0])
+        # EXPECT only the 2 finite energy points are fitted, and the convolver uses the same ones
+        fitted_energy = fake_fitter_instance.fit.call_args.kwargs['x'][0]
+        np.testing.assert_array_equal(fitted_energy, [-1.0, 1.0])
+        np.testing.assert_array_equal(analysis.analysis_list[0]._masked_energy.values, [-1.0, 1.0])
 
     def test_get_fit_functions(self, analysis):
         # WHEN

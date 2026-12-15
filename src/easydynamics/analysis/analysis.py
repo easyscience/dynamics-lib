@@ -980,11 +980,7 @@ class Analysis(AnalysisBase):
                 self._bayesian.invalidate()
             self._seen_experiment_version = experiment_version
         for analysis1d in self._analyses_with_data():
-            _, _, _, mask = self.experiment.extract_x_y_weights_only_finite(analysis1d.Q_index)
-            mask_var = sc.array(dims=['energy'], values=mask)
-            analysis1d.refresh_convolver(
-                energy=self.experiment.get_masked_energy(Q_index=analysis1d.Q_index, mask=mask_var)
-            )
+            analysis1d.refresh_convolver()
 
     def _fit_single_Q(self, Q_index: int) -> FitResults:
         """
@@ -1044,26 +1040,13 @@ class Analysis(AnalysisBase):
             for a skipped Q index.
         """
         with_data = skip_Q_without_data(self.analysis_list, 'fit')
-        xs = []
-        ys = []
-        ws = []
-
-        # TODO: consider using scipp built-in masking instead of numpy boolean masks,  # ruff: ignore[line-contains-todo, missing-todo-author, missing-todo-link]
-
+        xs, ys, ws = [], [], []
         for analysis1d in self._analyses_with_data():
-            x, y, weight, mask = self.experiment.extract_x_y_weights_only_finite(
-                analysis1d.Q_index
-            )
+            x, y, weight = analysis1d._sampling_data()  # ruff: ignore[private-member-access]
             xs.append(x)
             ys.append(y)
             ws.append(weight)
-
-            # Reuse the mask from the extraction above so the masked energy does not require a
-            # second full extraction.
-            mask_var = sc.array(dims=['energy'], values=mask)
-            analysis1d.refresh_convolver(
-                energy=self.experiment.get_masked_energy(Q_index=analysis1d.Q_index, mask=mask_var)
-            )
+            analysis1d.refresh_convolver()
 
         # Use the configured fitter rather than a throwaway MultiFitter, so minimizer and
         # tolerance settings applied through the ``fitter`` property take effect.
