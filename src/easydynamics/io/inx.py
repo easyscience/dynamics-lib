@@ -20,6 +20,7 @@ import scipp as sc
 from numpy.typing import ArrayLike
 
 from easydynamics.io.utils import apply_min_error
+from easydynamics.io.utils import spectra_to_data_array
 
 # No QENS instrument reaches this Q, in 1/angstrom; a larger first field is a scattering angle.
 _MAX_Q = 10.0
@@ -86,56 +87,34 @@ def load_inx(
     if not blocks:
         raise ValueError(f'{path.name} holds no spectra')
 
-    energy = blocks[0][1][:, 0]
-    for _, rows in blocks[1:]:
-        if rows.shape != blocks[0][1].shape or not np.allclose(rows[:, 0], energy, equal_nan=True):
-            raise ValueError('Every spectrum must have the same X values')
     if Q is None:
         if any(info[1] != 0 for info, _ in blocks):
             raise ValueError(
                 f'{path.name} gives an incident energy, so its information lines start with a '
                 'scattering angle rather than Q. Pass the Q of each spectrum with Q=...'
             )
-        Q_values = np.array([info[0] for info, _ in blocks])
-        implausible = ~(np.isfinite(Q_values) & (Q_values > 0) & (Q_values < _MAX_Q))
+        Q = np.array([info[0] for info, _ in blocks])
+        # A NaN compares as False, so it is implausible too.
+        implausible = ~((Q > 0) & (Q < _MAX_Q))
         if implausible.any():
             raise ValueError(
                 f'{path.name}: the information line of spectrum {int(np.argmax(implausible))} '
-                f'starts with {Q_values[implausible][0]}, which is not a plausible Q in '
+                f'starts with {Q[implausible][0]}, which is not a plausible Q in '
                 '1/angstrom and may be a scattering angle. Pass the Q of each spectrum with Q=...'
             )
-    elif isinstance(Q, sc.Variable):
-        Q_values = sc.to_unit(Q, '1/angstrom', copy=True).values.astype(float)
-    else:
-        Q_values = np.asarray(Q, dtype=float)
-    if Q_values.ndim != 1 or Q_values.size not in (len(blocks), len(blocks) + 1):
-        raise ValueError(
-            f'Q must be one-dimensional with {len(blocks)} values, one per spectrum, or '
-            f'{len(blocks) + 1} bin edges, not shape {Q_values.shape}'
-        )
 
-    keep = np.isfinite(energy)
-    if not keep.all():
+    data = spectra_to_data_array([rows for _, rows in blocks], Q=Q, energy_unit=energy_unit)
+    keep = sc.isfinite(data.coords['energy'])
+    if not keep.values.all():
         warnings.warn(
-            f'{path.name}: {int((~keep).sum())} of {keep.size} rows have an X value too wide for '
-            'its column (*****) and are left out.',
+            f'{path.name}: {int((~keep.values).sum())} of {keep.size} rows have an X value too '
+            'wide for its column (*****) and are left out.',
             UserWarning,
             stacklevel=2,
         )
+        data = data[keep]
+    data.coords['energy'] = data.coords['energy'].to(unit='meV')
 
-    data = sc.DataArray(
-        data=sc.array(
-            dims=['Q', 'energy'],
-            values=np.array([rows[keep, 1] for _, rows in blocks]),
-            variances=np.array([rows[keep, 2] for _, rows in blocks]) ** 2,
-        ),
-        coords={
-            'Q': sc.array(dims=['Q'], values=Q_values, unit='1/angstrom'),
-            'energy': sc.to_unit(
-                sc.array(dims=['energy'], values=energy[keep], unit=energy_unit), 'meV'
-            ),
-        },
-    )
     apply_min_error(data, min_error)
     return data
 
