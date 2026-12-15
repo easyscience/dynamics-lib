@@ -1356,6 +1356,37 @@ class TestMultiQPosteriorSampler:
         with pytest.raises((ValueError, IndexError)):
             multi_q_analysis.bayesian.sample(fit_method='independent', Q_index=99, samples=10)
 
+    def test_sample_independently_skips_a_fully_masked_Q(self, multi_q_analysis):
+        # WHEN
+        bad_Q = sc.array(dims=['Q'], values=[False, True, False])
+        multi_q_analysis.experiment.mask('bad_Q', bad_Q)
+        for analysis1d in multi_q_analysis.analysis_list:
+            analysis1d.bayesian.sample = MagicMock(return_value=f'chain_Q{analysis1d.Q_index}')
+
+        # THEN
+        with pytest.warns(UserWarning, match=r'Q_index \[1\] has no data to sample'):
+            results = multi_q_analysis.bayesian.sample(samples=10)
+
+        # EXPECT
+        assert results == ['chain_Q0', None, 'chain_Q2']
+        multi_q_analysis.analysis_list[1].bayesian.sample.assert_not_called()
+
+    def test_sample_independently_forgets_the_old_chain_of_a_masked_Q(self, multi_q_analysis):
+        # WHEN Q index 1 was sampled before it was masked
+        old_chain = fake_chain_results(multi_q_analysis.analysis_list[1]._chain_parameters())
+        multi_q_analysis.analysis_list[1].bayesian._results = old_chain
+        bad_Q = sc.array(dims=['Q'], values=[False, True, False])
+        multi_q_analysis.experiment.mask('bad_Q', bad_Q)
+        for index in (0, 2):
+            multi_q_analysis.analysis_list[index].bayesian.sample = MagicMock()
+
+        # THEN
+        with pytest.warns(UserWarning, match='has no data to sample'):
+            multi_q_analysis.bayesian.sample(samples=10)
+
+        # EXPECT the old chain, the only one there was, is no longer reported
+        assert multi_q_analysis.bayesian.results_per_q is None
+
     #############
     # Validation
     #############
