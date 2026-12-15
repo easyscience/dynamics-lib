@@ -77,10 +77,9 @@ class ExpressionComponent(ModelComponent):
     the unit of the evaluated expression is derived from the parameter units and x_unit (see
     ``output_unit``). A derived unit that differs from y_unit but is convertible to it is handled
     automatically: the result is expressed in y_unit. Parameter units of mixed scales combine
-    correctly, also inside sums and function arguments. ``rad`` and ``deg`` are not treated as
-    dimensionless, so give angles as plain numbers in radians. An expression that mixes
-    incompatible units, or whose derived unit cannot be converted to y_unit, raises
-    ``sc.UnitError``:
+    correctly, also inside sums and function arguments. Angles count as dimensionless, with ``deg``
+    converted to ``rad``. An expression that mixes incompatible units, or whose derived unit cannot
+    be converted to y_unit, raises ``sc.UnitError``:
     ```python
     expr = edyn.ExpressionComponent(
         'A * exp(-(x - x0)**2 / (2*sigma**2))',
@@ -490,7 +489,7 @@ class ExpressionComponent(ModelComponent):
         if not self._units_in_use():
             return self._expr
         node, unit = self._propagate_unit(self._expr)
-        y_unit = sc.Unit(self.y_unit or 'dimensionless')
+        y_unit = self._unit_without_angle(self.y_unit)
         try:
             return self._convert_node(node, unit, y_unit)
         except sc.UnitError as e:
@@ -672,6 +671,28 @@ class ExpressionComponent(ModelComponent):
         return unit
 
     @staticmethod
+    def _unit_without_angle(unit: str | sc.Unit | None) -> sc.Unit:
+        """
+        Get a unit with any angle in it made dimensionless, e.g. 1/s for rad/s.
+
+        Scipp treats ``rad`` as a dimension of its own, so it would not be accepted by e.g.
+        ``sin``.
+
+        Parameters
+        ----------
+        unit : str | sc.Unit | None
+            The unit, or None for dimensionless.
+
+        Returns
+        -------
+        sc.Unit
+            The unit in terms of radians, without the ``rad``.
+        """
+        unit_dict = sc.Unit(str(unit or 'dimensionless')).to_dict()
+        unit_dict.get('powers', {}).pop('rad', None)
+        return sc.Unit.from_dict(unit_dict)
+
+    @staticmethod
     def _convert_node(node: sp.Basic, unit: sc.Unit, new_unit: sc.Unit) -> sp.Basic:
         """
         Multiply a node by the factor that converts it to another unit.
@@ -725,9 +746,8 @@ class ExpressionComponent(ModelComponent):
 
         if isinstance(node, sp.Symbol):
             name = str(node)
-            if name == 'x':
-                return node, sc.Unit(self.x_unit or 'dimensionless')
-            return node, sc.Unit(str(self._get_variable(name).unit))
+            unit = self.x_unit if name == 'x' else self._get_variable(name).unit
+            return node, self._unit_without_angle(unit)
 
         if node.is_number:
             return node, dimensionless

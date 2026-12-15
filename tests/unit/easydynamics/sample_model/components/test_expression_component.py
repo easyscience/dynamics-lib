@@ -753,6 +753,30 @@ class TestExpressionComponent:
         assert expr.output_unit == 'dimensionless'
         np.testing.assert_allclose(result, [expected])
 
+    @pytest.mark.parametrize(
+        ('expression', 'units', 'x_unit', 'y_unit', 'expected'),
+        [
+            ('A * sin(x / w + phi)', {'w': 'meV', 'phi': 'rad'}, 'meV', None, 2 * np.sin(2.5)),
+            ('A * sin(x / w + phi)', {'w': 'meV', 'phi': 'deg'}, 'meV', None, 1.81126257),
+            ('A * cos(x)', {'A': 'counts'}, 'deg', 'counts', 2 * np.cos(np.deg2rad(2))),
+            ('A * cos(w * x)', {'w': 'rad/ps'}, 'fs', None, 2 * np.cos(0.002)),
+            ('A * asin(x / w / 4)', {'w': 'meV'}, 'meV', 'deg', 60.0),
+        ],
+    )
+    def test_angles_are_dimensionless(self, expression, units, x_unit, y_unit, expected):
+        # WHEN
+        values = {'A': 2.0, 'w': 1.0, 'phi': 0.5}
+        expr = ExpressionComponent(
+            expression,
+            parameters={name: value for name, value in values.items() if name in expression},
+            parameter_units=units,
+            x_unit=x_unit,
+            y_unit=y_unit,
+        )
+
+        # THEN EXPECT
+        np.testing.assert_allclose(expr.evaluate(np.array([2.0])), [expected], rtol=1e-6)
+
     def test_unit_change_after_evaluation_is_used(self):
         # WHEN an expression that has already been evaluated
         expr = ExpressionComponent(
