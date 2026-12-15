@@ -881,22 +881,6 @@ class TestExperiment:
         assert sc.identical(converted_data.coords['energy'], expected_energy)
         assert sc.identical(converted_data.data, binned_data.data)
 
-    def test_extract_x_y_var(self, experiment_with_data):
-        # WHEN
-
-        Q_index = 0
-
-        # THEN
-        x, y, var = experiment_with_data._extract_x_y_var(Q_index=Q_index)
-
-        # EXPECT
-        assert np.array_equal(x, experiment_with_data.energy.values)
-        assert np.array_equal(y, experiment_with_data.data.values[Q_index])
-        assert np.array_equal(
-            var,
-            experiment_with_data.data.variances[Q_index],
-        )
-
     def testextract_x_y_weights_only_finite_zero_variances(self, experiment_with_data):
         "Test that extract_x_y_weights_only_finite raises ValueError when variances contain zeros"
         # WHEN
