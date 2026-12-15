@@ -1483,6 +1483,22 @@ class TestAnalysis:
         assert analysis._analysis_list_is_dirty is True
         assert result == []
 
+    def test_zero_variance_blocks_only_the_fit_of_its_own_Q(self, analysis):
+        # WHEN one point at the first Q has zero variance, so it cannot be weighted
+        data = analysis.experiment.data.copy()
+        data.variances[0, 1] = 0.0
+        analysis.experiment = Experiment(data=data)
+
+        # THEN
+        model = analysis.calculate()
+        result = analysis.fit(Q_index=1)
+
+        # EXPECT evaluating the model needs no weights
+        assert len(model) == 3
+        assert result is not None
+        with pytest.raises(ValueError, match='variances are zero'):
+            analysis.fit(Q_index=0)
+
     def test_rebin_marks_analysis_list_dirty(self, analysis):
         # WHEN - force build of analysis_list so it is no longer dirty
         _ = analysis.analysis_list
