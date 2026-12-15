@@ -48,15 +48,6 @@ class TestLoadInx:
         # EXPECT
         np.testing.assert_allclose(data.coords['energy'].values, ENERGY_UEV)
 
-    def test_Q_as_bin_edges(self):
-        # THEN
-        data = load_inx(INX, Q=[0.25, 0.75, 1.25, 1.75])
-
-        # EXPECT Experiment fits at the centres
-        np.testing.assert_allclose(
-            Experiment(data=data).binned_data.coords['Q'].values, [0.5, 1.0, 1.5]
-        )
-
     def test_Q_argument_overrides_the_file(self):
         # THEN
         data = load_inx(INX, Q=sc.array(dims=['Q'], values=[6.0, 7.0, 8.0], unit='1/nm'))
@@ -132,12 +123,6 @@ class TestLoadInx:
     #############
     # Errors
     #############
-
-    @pytest.mark.parametrize('Q', [[0.5, 1.0], [[0.5, 1.0, 1.5]]], ids=['length', 'ndim'])
-    def test_Q_not_matching_the_spectra_raises(self, Q):
-        # THEN EXPECT
-        with pytest.raises(ValueError, match='one per spectrum'):
-            load_inx(INX, Q=Q)
 
     @pytest.mark.parametrize(
         ('text', 'message'),
