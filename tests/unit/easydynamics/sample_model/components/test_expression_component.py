@@ -78,9 +78,10 @@ class TestExpressionComponent:
         # WHEN: a Parameter instance in eV, but parameter_units requests meV
         A = Parameter(3.0, unit='eV')
 
-        # THEN: A*x evaluates to meV**2, which mismatches the default dimensionless y_unit
-        with pytest.warns(UserWarning, match='does not match'):
-            expr = ExpressionComponent('A * x', parameters={'A': A}, parameter_units={'A': 'meV'})
+        # THEN
+        expr = ExpressionComponent(
+            'A * x', parameters={'A': A}, parameter_units={'A': 'meV'}, y_unit='meV**2'
+        )
 
         # EXPECT: the unit is relabelled without rescaling the value
         assert str(expr.A.unit) == 'meV'
@@ -214,6 +215,8 @@ class TestExpressionComponent:
 
         # EXPECT
         assert str(expr.x0.unit) == 'meV'
+        with pytest.raises(sc.UnitError, match='dimensionless argument'):
+            _ = expr.output_unit
 
     def test_set_unit_leaves_other_parameters_untouched(self, expr: ExpressionComponent):
         # WHEN THEN
@@ -482,21 +485,18 @@ class TestExpressionComponent:
         # THEN EXPECT
         assert expr.output_unit == 'dimensionless'
 
-    def test_output_unit_with_dimensionless_area_is_one_over_x(self):
-        # WHEN: dimensionless amplitude over a meV width gives 1/meV
-        with pytest.warns(UserWarning, match='does not match'):
-            expr = ExpressionComponent(
+    def test_output_unit_incompatible_with_y_unit_raises(self):
+        # WHEN THEN EXPECT: dimensionless amplitude over a meV width gives 1/meV
+        with pytest.raises(sc.UnitError, match='cannot be converted to y_unit dimensionless'):
+            ExpressionComponent(
                 GAUSSIAN_EXPRESSION,
                 parameters={'A': 2.0, 'x0': 0.5, 'sigma': 0.6},
                 parameter_units={'x0': 'meV', 'sigma': 'meV'},
                 x_unit='meV',
             )
 
-        # THEN EXPECT
-        assert sc.Unit(expr.output_unit) == sc.Unit('1/meV')
-
-    def test_output_unit_matching_y_unit_does_not_warn(self):
-        # WHEN THEN EXPECT: declaring the matching y_unit silences the mismatch warning
+    def test_output_unit_matching_y_unit(self):
+        # WHEN THEN EXPECT: the same expression is valid with the matching y_unit
         with warnings.catch_warnings():
             warnings.simplefilter('error')
             expr = ExpressionComponent(
@@ -510,10 +510,9 @@ class TestExpressionComponent:
 
     def test_output_unit_preserved_by_abs(self):
         # WHEN
-        with pytest.warns(UserWarning, match='does not match'):
-            expr = ExpressionComponent(
-                'abs(x - x0)', parameters={'x0': 0.5}, parameter_units={'x0': 'meV'}
-            )
+        expr = ExpressionComponent(
+            'abs(x - x0)', parameters={'x0': 0.5}, parameter_units={'x0': 'meV'}, y_unit='meV'
+        )
 
         # THEN EXPECT
         assert sc.Unit(expr.output_unit) == sc.Unit('meV')
@@ -544,79 +543,59 @@ class TestExpressionComponent:
         assert expr.output_unit == 'dimensionless'
 
     def test_output_unit_incompatible_addition_raises(self):
-        # WHEN
-        with pytest.warns(UserWarning, match='not unit-consistent'):
-            expr = ExpressionComponent(
+        # WHEN THEN EXPECT
+        with pytest.raises(sc.UnitError, match='incompatible units'):
+            ExpressionComponent(
                 'x + A', parameters={'A': 1.0}, parameter_units={'A': 'K'}, x_unit='meV'
             )
 
-        # THEN EXPECT
-        with pytest.raises(sc.UnitError, match='incompatible units'):
-            _ = expr.output_unit
-
     def test_output_unit_exp_of_dimensional_quantity_raises(self):
-        # WHEN
-        with pytest.warns(UserWarning, match='not unit-consistent'):
-            expr = ExpressionComponent(
+        # WHEN THEN EXPECT
+        with pytest.raises(sc.UnitError, match='dimensionless argument'):
+            ExpressionComponent(
                 'exp(x * A)',
                 parameters={'A': 1.0},
                 parameter_units={'A': 'meV'},
                 x_unit='meV',
             )
 
-        # THEN EXPECT
-        with pytest.raises(sc.UnitError, match='dimensionless argument'):
-            _ = expr.output_unit
-
     def test_output_unit_symbolic_power_of_dimensional_base_raises(self):
-        # WHEN
-        with pytest.warns(UserWarning, match='not unit-consistent'):
-            expr = ExpressionComponent(
+        # WHEN THEN EXPECT
+        with pytest.raises(sc.UnitError, match='symbolic power'):
+            ExpressionComponent(
                 'sigma**n * x',
                 parameters={'sigma': 0.5, 'n': 2.0},
                 parameter_units={'sigma': 'meV'},
             )
 
-        # THEN EXPECT
-        with pytest.raises(sc.UnitError, match='symbolic power'):
-            _ = expr.output_unit
-
     def test_output_unit_exponent_with_unit_raises(self):
-        # WHEN: the exponent itself carries a unit
-        with pytest.warns(UserWarning, match='not unit-consistent'):
-            expr = ExpressionComponent(
+        # WHEN THEN EXPECT: the exponent itself carries a unit
+        with pytest.raises(sc.UnitError, match='exponent must be dimensionless'):
+            ExpressionComponent(
                 'x**A',
                 parameters={'A': 1.0},
                 parameter_units={'A': 'meV'},
                 x_unit='meV',
             )
 
-        # THEN EXPECT
-        with pytest.raises(sc.UnitError, match='exponent must be dimensionless'):
-            _ = expr.output_unit
-
     def test_output_unit_quarter_power_of_dimensional_base_raises(self):
-        # WHEN: only integer and half-integer powers of quantities with units are supported
-        with pytest.warns(UserWarning, match='not unit-consistent'):
-            expr = ExpressionComponent(
+        # WHEN THEN EXPECT: only integer and half-integer powers of units are supported
+        with pytest.raises(sc.UnitError, match='raised to the power'):
+            ExpressionComponent(
                 'sigma**0.25 * x',
                 parameters={'sigma': 0.5},
                 parameter_units={'sigma': 'meV'},
             )
 
-        # THEN EXPECT
-        with pytest.raises(sc.UnitError, match='raised to the power'):
-            _ = expr.output_unit
-
     def test_output_unit_with_x_unit_none(self):
         # WHEN: without an x_unit, x is treated as dimensionless in the propagation
-        with pytest.warns(UserWarning, match='does not match'):
-            expr = ExpressionComponent(
-                'A * x',
-                parameters={'A': 1.0},
-                parameter_units={'A': 'meV'},
-                x_unit=None,
-            )
+        expr = ExpressionComponent(
+            'A * x',
+            parameters={'A': 1.0},
+            parameter_units={'A': 'meV'},
+            x_unit=None,
+            y_unit='meV',
+        )
 
         # THEN EXPECT
         assert sc.Unit(expr.output_unit) == sc.Unit('meV')
@@ -655,8 +634,18 @@ class TestExpressionComponent:
         )
 
         # THEN EXPECT: relabelling A to an incompatible dimension breaks the output unit
-        with pytest.warns(UserWarning, match='does not match'):
+        with pytest.warns(UserWarning, match='cannot be converted to y_unit'):
             expr.set_unit('A', 's/meV')
+
+        # EXPECT the expression cannot be evaluated
+        with pytest.raises(sc.UnitError, match='cannot be converted to y_unit'):
+            expr.evaluate(np.array([1.5]))
+
+        # THEN the units are made consistent again
+        expr.set_unit('A', '1/meV')
+
+        # EXPECT
+        np.testing.assert_allclose(expr.evaluate(np.array([1.5])), [1.0])
 
     def test_set_unit_to_a_convertible_output_unit_rescales_instead_of_warning(self):
         # WHEN: a consistent expression whose output stays dimensionless-compatible
@@ -858,9 +847,9 @@ class TestExpressionComponent:
             )
         assert expr.output_unit == 'dimensionless'
 
-    def test_constant_with_dimensionless_temperature_warns(self):
+    def test_constant_with_dimensionless_temperature_raises(self):
         # WHEN THEN EXPECT: forgetting the unit on T makes x/(kb*T) carry kelvins
-        with pytest.warns(UserWarning, match='not unit-consistent'):
+        with pytest.raises(sc.UnitError, match='dimensionless argument'):
             ExpressionComponent('exp(-x / (kb * T))', parameters={'T': 300.0})
 
     def test_constants_property(self):
