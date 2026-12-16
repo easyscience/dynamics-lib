@@ -305,6 +305,19 @@ class TestExpressionComponent:
         assert expr.A.value == pytest.approx(2.0)
         assert expr.B.value == pytest.approx(1.0)  # default
 
+    def test_parameters_are_keyed_by_symbol(self, expr: ExpressionComponent):
+        # WHEN a parameter has been renamed
+        expr.sigma.name = 'Peak width'
+
+        # THEN
+        parameters = expr.parameters
+
+        # EXPECT the symbols still lead to the parameters, in a copy of the internal mapping
+        assert set(parameters) == {'A', 'x0', 'sigma'}
+        assert parameters['sigma'] is expr.sigma
+        parameters.clear()
+        assert set(expr.parameters) == {'A', 'x0', 'sigma'}
+
     def test_dir_includes_parameters(self, expr: ExpressionComponent):
         # WHEN THEN
         attributes = dir(expr)

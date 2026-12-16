@@ -557,6 +557,19 @@ class ExpressionComponent(ModelComponent):
         return constant
 
     @property
+    def parameters(self) -> dict[str, Parameter]:
+        """
+        Get the parameters of the expression.
+
+        Returns
+        -------
+        dict[str, Parameter]
+            The parameters keyed by their symbol in the expression, which stays the same if a
+            Parameter is renamed.
+        """
+        return dict(self._parameters)
+
+    @property
     def constants(self) -> dict[str, DescriptorNumber]:
         """
         Get the physical constants used by the expression.
