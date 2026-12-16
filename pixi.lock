@@ -7764,14 +7764,10 @@ packages:
   - darkdetect
   - easyscience>=3.0
   - h5py
-  - ipykernel
   - ipympl
-  - ipython
   - ipywidgets
-  - jupyterlab
   - matplotlib
   - numpy
-  - pixi-kernel
   - plopp>=26.9.0
   - pooch
   - scipp
@@ -7811,6 +7807,10 @@ packages:
   - spdx-headers ; extra == 'dev'
   - validate-pyproject[all] ; extra == 'dev'
   - versioningit ; extra == 'dev'
+  - ipykernel ; extra == 'notebook'
+  - ipython ; extra == 'notebook'
+  - jupyterlab ; extra == 'notebook'
+  - pixi-kernel ; extra == 'notebook'
   requires_python: '>=3.12'
 - pypi: https://files.pythonhosted.org/packages/00/05/76184fe08339723d643ab47887a8e4de8f2921ca4e008617ab7490af7857/filelock-4.2.9-py3-none-any.whl
   name: filelock
