@@ -116,6 +116,84 @@ class TestExpressionComponent:
         with pytest.raises(ValueError, match='Unsupported function'):
             ExpressionComponent('A * unknown_func(x)')
 
+    @pytest.mark.parametrize(
+        'expression',
+        [
+            '__import__("os").getcwd() * x',
+            'x * print(x)',
+            'x.__class__',
+            'x * (lambda: 1)()',
+            'x * [1][0]',
+            'x * (1 if x else 2)',
+            'x * "1"',
+            'x * 1j',
+            'x * True',
+            'x * exp',
+            'exp(x, evaluate=False)',
+            'exp(x, x)',
+            'exp(*x)',
+            'x = 1',
+            'x < 1',
+        ],
+    )
+    def test_anything_but_arithmetic_is_rejected(self, expression):
+        # WHEN THEN EXPECT
+        with pytest.raises(ValueError, match=r'Invalid expression|Unsupported function'):
+            ExpressionComponent(expression)
+
+    def test_expression_is_not_run_as_python(self, capsys):
+        # WHEN THEN an expression that prints if it is run
+        with pytest.raises(ValueError, match='Unsupported function'):
+            ExpressionComponent('x * len(str(print("run")))')
+
+        # EXPECT
+        assert not capsys.readouterr().out
+
+    @pytest.mark.parametrize('name', ['beta', 'gamma', 'zeta', 'S', 'N', 'I', 'Q'])
+    def test_sympy_names_are_ordinary_symbols(self, name):
+        # WHEN THEN a parameter has the name of something in sympy
+        expr = ExpressionComponent(f'{name} * x', parameters={name: 2.0})
+
+        # EXPECT
+        assert getattr(expr, name).value == pytest.approx(2.0)
+        np.testing.assert_allclose(expr.evaluate(np.array([3.0])), [6.0])
+
+    def test_unicode_symbol_keeps_its_value_and_unit(self):
+        # WHEN THEN the name is a micro sign, which Python parses as a Greek mu
+        expr = ExpressionComponent(
+            '\u00b5 * x', parameters={'\u00b5': 5.0}, parameter_units={'\u00b5': '1/meV'}
+        )
+
+        # EXPECT
+        np.testing.assert_allclose(expr.evaluate(np.array([2.0])), [10.0])
+        assert expr.μ.unit == '1/meV'
+
+    def test_too_deep_expression_raises(self):
+        # WHEN THEN EXPECT
+        with pytest.raises(ValueError, match='Invalid expression'):
+            ExpressionComponent('-' * 100000 + 'x')
+
+    @pytest.mark.parametrize(
+        ('expression', 'expected'),
+        [
+            ('x^2 + 1', 10.0),
+            ('-x**2', -9.0),
+            ('2**-x', 0.125),
+            ('+x - 1/2', 2.5),
+            ('1.5e-1 * x', 0.45),
+            ('log(x, 3)', 1.0),
+            ('Abs(-x) + ceiling(0.5)', 4.0),
+            ('cos(pi * x) + log(E)', 0.0),
+            ('\n  x\n + 1\n', 4.0),
+        ],
+    )
+    def test_arithmetic_is_parsed(self, expression, expected):
+        # WHEN THEN
+        result = ExpressionComponent(expression).evaluate(np.array([3.0]))
+
+        # EXPECT
+        np.testing.assert_allclose(result, [expected], atol=1e-12)
+
     @pytest.mark.parametrize('colliding', ['name', 'expression', 'x_unit'])
     def test_symbol_colliding_with_attribute_raises(self, colliding):
         # WHEN a symbol shadows an existing class attribute, attribute reads would resolve to
@@ -432,7 +510,6 @@ class TestExpressionComponent:
     def test_matches_lorentzian_component(self):
         # WHEN
         lorentzian = Lorentzian(area=2.0, center=0.5, width=0.3, x_unit='meV')
-        # Note: 'gamma' would collide with sympy's gamma function, so use 'hwhm'
         expr = ExpressionComponent(
             'A / pi * hwhm / ((x - x0)**2 + hwhm**2)',
             parameters={'A': 2.0, 'x0': 0.5, 'hwhm': 0.3},
