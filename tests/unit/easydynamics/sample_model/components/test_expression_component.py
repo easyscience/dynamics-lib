@@ -371,6 +371,22 @@ class TestExpressionComponent:
         expected = np.array([-0.84270079, 0.0, 0.84270079])  # erf(-1), erf(0), erf(1)
         np.testing.assert_allclose(result, expected, rtol=1e-5)
 
+    @pytest.mark.parametrize(
+        ('expression', 'expected'),
+        [
+            ('E * x + e', np.e * 0.5 + 2.0),
+            ('exp(1) * x + e', np.e * 0.5 + 2.0),
+            ('arcsin * asin(x)', 2.0 * np.arcsin(0.5)),
+        ],
+    )
+    def test_parameter_named_as_generated_code(self, expression, expected):
+        # WHEN a parameter has the name numpy uses for a constant or function in the expression
+        name = 'arcsin' if 'arcsin' in expression else 'e'
+        expr = ExpressionComponent(expression, parameters={name: 2.0})
+
+        # THEN EXPECT
+        np.testing.assert_allclose(expr.evaluate(np.array([0.5])), [expected])
+
     def test_evaluate_raises_when_input_unit_differs_from_x_unit(self):
         # WHEN an ExpressionComponent with x_unit meV
         expr = ExpressionComponent('A * x', parameters={'A': 2.0}, x_unit='meV')
@@ -714,6 +730,94 @@ class TestExpressionComponent:
         # multiplier is converted. D*Q^2*tau = 4.6e-10 m^2/s * 1e20 /m^2 * 22e-12 s = 1.012.
         expected = 6.582120e-13 * 4.6e-10 * 1e20 / (1.0 + 4.6e-10 * 1e20 * 22e-12)
         assert value == pytest.approx(expected, rel=1e-5)
+
+    @pytest.mark.parametrize(
+        ('expression', 'expected'),
+        [
+            ('1 + D * x**2 * tau', 1.1),
+            ('D * x**2 * tau + 1', 1.1),
+            ('exp(-D * x**2 * tau)', np.exp(-0.1)),
+            ('0.5 + sin(D * x**2 * tau)', 0.5 + np.sin(0.1)),
+            ('2**(D * x**2 * tau)', 2**0.1),
+            ('exp(-(D * x**2 * tau)**0.25)', np.exp(-(0.1**0.25))),
+            ('exp(-(D * x**2 * tau)**b)', np.exp(-(0.1**0.5))),
+        ],
+    )
+    def test_mixed_scales_combine_inside_expression(self, expression, expected):
+        # WHEN D * x**2 * tau is 1e-9 m^2/s * 1e20 /m^2 * 1e-12 s = 0.1
+        parameters = {'D': 1e-9, 'tau': 1.0}
+        if '**b' in expression:
+            parameters['b'] = 0.5
+        with warnings.catch_warnings():
+            warnings.simplefilter('error')
+            expr = ExpressionComponent(
+                expression,
+                parameters=parameters,
+                parameter_units={'D': 'm^2/s', 'tau': 'ps'},
+                x_unit='1/angstrom',
+            )
+
+        # THEN
+        result = expr.evaluate(np.array([1.0]))
+
+        # EXPECT the output unit already equals y_unit, but the scales inside still convert
+        assert expr.output_unit == 'dimensionless'
+        np.testing.assert_allclose(result, [expected])
+
+    def test_unit_change_after_evaluation_is_used(self):
+        # WHEN an expression that has already been evaluated
+        expr = ExpressionComponent(
+            '1 + x * d', parameters={'d': 2.0}, parameter_units={'d': 'nm'}, x_unit='1/nm'
+        )
+        np.testing.assert_allclose(expr.evaluate(np.array([10.0])), [21.0])
+
+        # THEN relabelling rescales the term
+        expr.set_unit('d', 'angstrom')
+
+        # EXPECT
+        np.testing.assert_allclose(expr.evaluate(np.array([10.0])), [3.0])
+
+        # THEN converting the unit keeps the physical value
+        expr.d.convert_unit('nm')
+
+        # EXPECT
+        np.testing.assert_allclose(expr.evaluate(np.array([10.0])), [3.0])
+
+    @pytest.mark.parametrize(
+        ('expression', 'y_unit', 'expected'),
+        [
+            ('floor(x / w)', 'dimensionless', 3.0),
+            ('ceil(x / w)', 'dimensionless', 4.0),
+            ('1 + floor(x / w)', 'dimensionless', 4.0),
+            ('floor(x / w) * w', 'ueV', 1200.0),
+            ('floor(x / w) * w', 'meV', 1.2),
+        ],
+    )
+    def test_rounding_of_scaled_dimensionless_quantity(self, expression, y_unit, expected):
+        # WHEN x / w is 1.5 meV / 400 ueV = 3.75
+        expr = ExpressionComponent(
+            expression,
+            parameters={'w': 400.0},
+            parameter_units={'w': 'ueV'},
+            x_unit='meV',
+            y_unit=y_unit,
+        )
+
+        # THEN EXPECT the plain number is rounded, not the number of meV/ueV
+        np.testing.assert_allclose(expr.evaluate(np.array([1.5])), [expected])
+
+    def test_floor_of_dimensional_quantity_rounds_in_its_own_unit(self):
+        # WHEN the output needs converting from meV to ueV
+        expr = ExpressionComponent(
+            'A * floor(x)',
+            parameters={'A': 2.0},
+            parameter_units={'A': 'meV'},
+            x_unit='meV',
+            y_unit='meV*ueV',
+        )
+
+        # THEN EXPECT x is rounded in x_unit, not in SI units where it would be zero
+        np.testing.assert_allclose(expr.evaluate(np.array([1.5])), [2000.0])
 
     #############
     # Physical constants

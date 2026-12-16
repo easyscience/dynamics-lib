@@ -16,6 +16,8 @@ from easydynamics.variable import DescriptorNumber
 from easydynamics.variable import Parameter
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     import numpy as np
 
 from easydynamics.sample_model.components.model_component import ModelComponent
@@ -74,9 +76,9 @@ class ExpressionComponent(ModelComponent):
     relabelled later with ``set_unit`` (the numeric value is kept as-is). When units are in use,
     the unit of the evaluated expression is derived from the parameter units and x_unit (see
     ``output_unit``). A derived unit that differs from y_unit but is convertible to it is handled
-    automatically: the expression is evaluated in a coherent (SI) scale, so parameter units of
-    mixed scales combine correctly, and the result is expressed in y_unit. A warning is issued only
-    when the derived unit is dimensionally incompatible with y_unit:
+    automatically: the result is expressed in y_unit. Parameter units of mixed scales combine
+    correctly, also inside sums and function arguments. A warning is issued only when the derived
+    unit is dimensionally incompatible with y_unit:
     ```python
     expr = edyn.ExpressionComponent(
         'A * exp(-(x - x0)**2 / (2*sigma**2))',
@@ -342,13 +344,10 @@ class ExpressionComponent(ModelComponent):
                 # runs once below, after all units are applied.
                 self._relabel_parameter_unit(parameter_name, parameter_unit)
 
-        # Create numerical function
-        ordered_symbols = [sp.Symbol(name) for name in self._symbol_names]
-        self._func = sp.lambdify(
-            ordered_symbols,
-            self._expr,
-            modules=[{'erf': erf}, 'numpy'],
-        )
+        # Numerical function, built by _get_function for the units it was last evaluated with
+        self._func: Callable | None = None
+        self._func_units: tuple[str | None, ...] | None = None
+        self._get_function()
 
         self._warn_if_output_unit_mismatch()
 
@@ -422,32 +421,70 @@ class ExpressionComponent(ModelComponent):
                 f'convert x to {self.x_unit} before evaluating.'
             )
 
-        # When the derived output unit is convertible to y_unit, evaluate in the coherent SI
-        # scale: every symbol's value is scaled by its unit's SI multiplier, so mixed-scale
-        # parameter units combine correctly even inside sums (e.g. 1 + D*x**2*tau with D in m^2/s,
-        # x in 1/angstrom and tau in ps), and the result is expressed in y_unit. Scale-homogeneous
-        # expressions give the same numbers either way.
-        scale_into_si = self._output_converts_to_y_unit()
+        values = [
+            x_vals if name == 'x' else self._get_variable(name).value
+            for name in self._symbol_names
+        ]
+        return self._get_function()(*values)
 
-        args = []
-        for name in self._symbol_names:
-            if name == 'x':
-                value = x_vals
-                unit = self.x_unit
-            elif name in self._constants:
-                value = self._constants[name].value
-                unit = self._constants[name].unit
-            else:
-                value = self._parameters[name].value
-                unit = self._parameters[name].unit
-            if scale_into_si and unit is not None:
-                value = value * self._si_multiplier(unit)
-            args.append(value)
+    def _get_variable(self, name: str) -> Parameter | DescriptorNumber:
+        """
+        Get the parameter or physical constant a symbol stands for.
 
-        result = self._func(*args)
-        if scale_into_si:
-            result = result / self._si_multiplier(self.y_unit or 'dimensionless')
-        return result
+        Parameters
+        ----------
+        name : str
+            The symbol name.
+
+        Returns
+        -------
+        Parameter | DescriptorNumber
+            The parameter or constant.
+        """
+        return self._constants[name] if name in self._constants else self._parameters[name]
+
+    def _get_function(self) -> Callable:
+        """
+        Get the numerical function of the expression, rebuilding it if any unit has changed.
+
+        Returns
+        -------
+        Callable
+            Function of the symbol values, each in its own unit, returning values in y_unit.
+        """
+        units = tuple(
+            self.x_unit if name == 'x' else str(self._get_variable(name).unit)
+            for name in self._symbol_names
+        )
+        if self._func is None or units != self._func_units:
+            # Anonymous symbols keep a parameter such as 'e' from hiding the constant or function
+            # of that name in the generated code.
+            symbols = {sp.Symbol(name): sp.Dummy() for name in self._symbol_names}
+            self._func = sp.lambdify(
+                list(symbols.values()),
+                self._expression_in_y_unit().xreplace(symbols),
+                modules=[{'erf': erf}, 'numpy'],
+            )
+            self._func_units = units
+        return self._func
+
+    def _expression_in_y_unit(self) -> sp.Basic:
+        """
+        Get the expression with the unit conversion factors needed to give its value in y_unit.
+
+        Returns
+        -------
+        sp.Basic
+            The expression with conversion factors, or the expression as given if units are not in
+            use or are inconsistent (which has been warned about).
+        """
+        if not self._units_in_use():
+            return self._expr
+        try:
+            node, unit = self._propagate_unit(self._expr)
+            return self._convert_node(node, unit, sc.Unit(self.y_unit or 'dimensionless'))
+        except sc.UnitError:
+            return self._expr
 
     def get_all_variables(self) -> list[Parameter]:
         """
@@ -584,7 +621,7 @@ class ExpressionComponent(ModelComponent):
         str
             The unit of the evaluated expression.
         """
-        return str(self._canonical_unit(self._propagate_unit(self._expr)))
+        return str(self._canonical_unit(self._propagate_unit(self._expr)[1]))
 
     def _canonical_unit(self, unit: sc.Unit) -> sc.Unit:
         """
@@ -613,9 +650,38 @@ class ExpressionComponent(ModelComponent):
                 return candidate
         return unit
 
-    def _propagate_unit(self, node: sp.Basic) -> sc.Unit:
+    @staticmethod
+    def _convert_node(node: sp.Basic, unit: sc.Unit, new_unit: sc.Unit) -> sp.Basic:
+        """
+        Multiply a node by the factor that converts it to another unit.
+
+        Raises ``sc.UnitError`` if the units are incompatible.
+
+        Parameters
+        ----------
+        node : sp.Basic
+            The sympy expression node to convert.
+        unit : sc.Unit
+            The unit of the node.
+        new_unit : sc.Unit
+            The unit to convert to.
+
+        Returns
+        -------
+        sp.Basic
+            The converted node, or the node itself if the units are equal.
+        """
+        if unit == new_unit:
+            return node
+        return sp.Float(sc.to_unit(sc.scalar(1.0, unit=unit), new_unit).value) * node
+
+    def _propagate_unit(self, node: sp.Basic) -> tuple[sp.Basic, sc.Unit]:
         """
         Recursively derive the unit of a sympy expression node.
+
+        Conversion factors are inserted where the scale of a unit matters: the terms of a sum are
+        converted to the unit of the first term, and function arguments, exponents and
+        dimensionless bases of powers to plain dimensionless numbers.
 
         Parameters
         ----------
@@ -631,84 +697,118 @@ class ExpressionComponent(ModelComponent):
 
         Returns
         -------
-        sc.Unit
-            The unit of the node.
+        tuple[sp.Basic, sc.Unit]
+            The node with conversion factors inserted, and its unit.
         """
         dimensionless = sc.Unit('dimensionless')
 
         if isinstance(node, sp.Symbol):
             name = str(node)
             if name == 'x':
-                return sc.Unit(self.x_unit) if self.x_unit is not None else dimensionless
-            if name in self._constants:
-                return sc.Unit(str(self._constants[name].unit))
-            return sc.Unit(str(self._parameters[name].unit))
+                return node, sc.Unit(self.x_unit or 'dimensionless')
+            return node, sc.Unit(str(self._get_variable(name).unit))
 
         if node.is_number:
-            return dimensionless
+            return node, dimensionless
+
+        if isinstance(node, sp.Pow):
+            return self._propagate_power_unit(node)
+
+        arguments = [self._propagate_unit(argument) for argument in node.args]
 
         if isinstance(node, sp.Add):
-            units = [self._propagate_unit(argument) for argument in node.args]
-            for unit in units[1:]:
+            first_unit = arguments[0][1]
+            terms = []
+            for term, unit in arguments:
                 try:
-                    sc.to_unit(sc.scalar(1.0, unit=unit), units[0])
+                    terms.append(self._convert_node(term, unit, first_unit))
                 except sc.UnitError as e:
                     raise sc.UnitError(
                         f'The expression adds quantities with incompatible units '
-                        f'{units[0]} and {unit}.'
+                        f'{first_unit} and {unit}.'
                     ) from e
-            return units[0]
+            return sp.Add(*terms), first_unit
 
         if isinstance(node, sp.Mul):
             result = dimensionless
-            for argument in node.args:
-                result = result * self._propagate_unit(argument)
-            return result
-
-        if isinstance(node, sp.Pow):
-            base_unit = self._propagate_unit(node.base)
-            exponent_unit = self._propagate_unit(node.exp)
-            if exponent_unit != dimensionless:
-                raise sc.UnitError(f'An exponent must be dimensionless, got {exponent_unit}.')
-            if base_unit == dimensionless:
-                return dimensionless
-            if not node.exp.is_number:
-                raise sc.UnitError(
-                    f'Cannot determine units: quantity with unit {base_unit} is raised to a '
-                    f'symbolic power.'
-                )
-            exponent = float(node.exp)
-            if exponent == int(exponent):
-                return base_unit ** int(exponent)
-            if 2 * exponent == int(2 * exponent):
-                # Half-integer power: the square root of an integer power.
-                return sc.sqrt(sc.scalar(1.0, unit=base_unit ** int(2 * exponent))).unit
-            raise sc.UnitError(
-                f'Cannot determine units: quantity with unit {base_unit} is raised to the '
-                f'power {exponent}.'
-            )
+            for _, unit in arguments:
+                result = result * unit
+            return sp.Mul(*(factor for factor, _ in arguments)), result
 
         if isinstance(node, self._UNIT_PRESERVING_FUNCS):
-            return self._propagate_unit(node.args[0])
+            argument, unit = arguments[0]
+            try:
+                # Rounding depends on the scale, so e.g. nm/angstrom must be a plain number first.
+                return node.func(self._convert_node(argument, unit, dimensionless)), dimensionless
+            except sc.UnitError:
+                return node.func(argument), unit
 
         if isinstance(node, self._DIMENSIONLESS_RESULT_FUNCS):
-            self._propagate_unit(node.args[0])
-            return dimensionless
+            return node.func(arguments[0][0]), dimensionless
 
         if isinstance(node, sp.Function):
-            for argument in node.args:
-                argument_unit = self._propagate_unit(argument)
+            converted = []
+            for argument, unit in arguments:
                 try:
-                    sc.to_unit(sc.scalar(1.0, unit=argument_unit), dimensionless)
+                    converted.append(self._convert_node(argument, unit, dimensionless))
                 except sc.UnitError as e:
                     raise sc.UnitError(
-                        f'{node.func.__name__} requires a dimensionless argument, '
-                        f'got {argument_unit}.'
+                        f'{node.func.__name__} requires a dimensionless argument, got {unit}.'
                     ) from e
-            return dimensionless
+            return node.func(*converted), dimensionless
 
         raise sc.UnitError(
             f'Cannot determine units for expression node {node} of type {type(node).__name__}.'
+        )
+
+    def _propagate_power_unit(self, node: sp.Pow) -> tuple[sp.Basic, sc.Unit]:
+        """
+        Derive the unit of a power (see _propagate_unit).
+
+        Parameters
+        ----------
+        node : sp.Pow
+            The power to derive the unit of.
+
+        Raises
+        ------
+        sc.UnitError
+            If the exponent has a unit, or a quantity with a unit is raised to a symbolic or
+            unsupported power.
+
+        Returns
+        -------
+        tuple[sp.Basic, sc.Unit]
+            The power with conversion factors inserted, and its unit.
+        """
+        dimensionless = sc.Unit('dimensionless')
+        base, base_unit = self._propagate_unit(node.base)
+        exponent, exponent_unit = self._propagate_unit(node.exp)
+        try:
+            exponent = self._convert_node(exponent, exponent_unit, dimensionless)
+        except sc.UnitError as e:
+            raise sc.UnitError(f'An exponent must be dimensionless, got {exponent_unit}.') from e
+
+        try:
+            return self._convert_node(base, base_unit, dimensionless) ** exponent, dimensionless
+        except sc.UnitError:
+            pass  # The base has a dimension, so the unit depends on the exponent.
+
+        if not node.exp.is_number:
+            raise sc.UnitError(
+                f'Cannot determine units: quantity with unit {base_unit} is raised to a '
+                f'symbolic power.'
+            )
+        power = float(node.exp)
+        if power == int(power):
+            return base**exponent, base_unit ** int(power)
+        if 2 * power == int(2 * power):
+            # Half-integer power: the square root of an integer power.
+            unit = sc.sqrt(sc.scalar(1.0, unit=base_unit ** int(2 * power))).unit
+            return base**exponent, unit
+        raise sc.UnitError(
+            f'Cannot determine units: quantity with unit {base_unit} is raised to the '
+            f'power {power}.'
         )
 
     def _units_in_use(self) -> bool:
@@ -725,50 +825,6 @@ class ExpressionComponent(ModelComponent):
         return bool(self._constants) or any(
             str(parameter.unit) != 'dimensionless' for parameter in self._parameters.values()
         )
-
-    @staticmethod
-    def _si_multiplier(unit: str | sc.Unit) -> float:
-        """
-        Scale factor from one of *unit* to the coherent SI value of the same dimension.
-
-        Parameters
-        ----------
-        unit : str | sc.Unit
-            The unit whose scale to extract, e.g. 1e-10 for angstrom.
-
-        Returns
-        -------
-        float
-            The multiplier relative to the coherent SI base units.
-        """
-        return float(sc.Unit(str(unit)).to_dict().get('multiplier', 1.0))
-
-    def _output_converts_to_y_unit(self) -> bool:
-        """
-        Whether evaluation should run in a coherent scale and express the result in y_unit.
-
-        Returns
-        -------
-        bool
-            True when units are in use and the derived output unit differs from y_unit but is
-            convertible to it. False when units are not in use, the output unit cannot be
-            determined, the units already agree (no conversion needed), or they are dimensionally
-            incompatible (construction warned; values are evaluated raw and labelled as-is).
-        """
-        if not self._units_in_use():
-            return False
-        try:
-            output_unit = sc.Unit(self.output_unit)
-        except sc.UnitError:
-            return False
-        y_unit = sc.Unit(self.y_unit) if self.y_unit is not None else sc.Unit('dimensionless')
-        if output_unit == y_unit:
-            return False
-        try:
-            sc.to_unit(sc.scalar(1.0, unit=output_unit), y_unit)
-        except sc.UnitError:
-            return False
-        return True
 
     def _warn_if_output_unit_mismatch(self) -> None:
         """
