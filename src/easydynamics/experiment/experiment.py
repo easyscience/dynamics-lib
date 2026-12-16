@@ -381,6 +381,10 @@ class Experiment(EasyDynamicsBase):
         """
         Rebin the dataset along specified dimensions.
 
+        Each new bin is the mean of the points that fall in it, leaving out points that are masked
+        or whose value or variance is NaN or Inf. A new bin with no such point left is NaN and
+        masked by a ``'no_data'`` mask.
+
         Parameters
         ----------
         dimensions : dict[str, int | sc.Variable]
@@ -407,6 +411,9 @@ class Experiment(EasyDynamicsBase):
         # sc.bin cannot handle multi-dimensional dense data with bin-edge
         # coordinates, so convert them to bin centers first.
         binned_data = self._convert_to_bin_centers(self._data.copy())
+        # sc.bin leaves masked points out of the new bins, so mask the unusable ones too. The
+        # mask is dropped by the binning along with any others.
+        binned_data.masks['_unusable'] = self._unusable_points(binned_data)
         dim_copy = dimensions.copy()
         for dim, value in dim_copy.items():
             if not isinstance(dim, str):
@@ -429,6 +436,7 @@ class Experiment(EasyDynamicsBase):
 
         binned_data = binned_data.bins.mean()
         binned_data = self._convert_to_bin_centers(binned_data)
+        binned_data.masks['no_data'] = ~sc.isfinite(binned_data.data)
         self._binned_data = binned_data
 
     ###########
@@ -586,25 +594,30 @@ class Experiment(EasyDynamicsBase):
                 data = data.assign_coords({dim: sc.midpoints(coord)})
         return data
 
-    def _extract_x_y_var(self, Q_index: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    @staticmethod
+    def _unusable_points(data: sc.DataArray) -> sc.Variable:
         """
-        Extract the x, y, and weights arrays from the experiment for the given Q index.
+        Find the points that are masked or not finite.
 
         Parameters
         ----------
-        Q_index : int
-            The Q index to extract the data for.
+        data : sc.DataArray
+            The data to look at.
 
         Returns
         -------
-        tuple[np.ndarray, np.ndarray, np.ndarray]
-            The x, y, and variances arrays extracted from the experiment for the given Q index.
+        sc.Variable
+            Boolean variable with the shape of the data, True where any mask covers the point or
+            where its value, variance or energy is NaN or Inf.
         """
-        data = self.binned_data['Q', Q_index]
-        x = data.coords['energy'].values
-        y = data.values
-        var = data.variances
-        return x, y, var
+        unusable = [
+            ~sc.isfinite(data.data),
+            ~sc.isfinite(data.coords['energy']),
+            *data.masks.values(),
+        ]
+        if data.variances is not None:
+            unusable.append(~sc.isfinite(sc.variances(data.data)))
+        return sc.reduce(unusable).any()
 
     @property
     def has_variances(self) -> bool:
@@ -626,7 +639,7 @@ class Experiment(EasyDynamicsBase):
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         """
         Extract the x, y, and weights arrays from the experiment for the given Q index, removing
-        any NaN and Inf values.
+        any NaN and Inf values and any masked points.
 
         Parameters
         ----------
@@ -643,28 +656,23 @@ class Experiment(EasyDynamicsBase):
         -------
         tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]
             The x, y, weights, and mask arrays extracted from the experiment for the given Q index,
-            with NaNs and Infs removed.
+            with NaNs, Infs and masked points removed. The mask is True for the points kept.
         """
-        x, y, var = self._extract_x_y_var(Q_index)
+        data = self.binned_data['Q', Q_index]
+        usable = ~self._unusable_points(data)
+        data = data[usable]
 
-        if var is None:
-            mask = np.isfinite(y) & np.isfinite(x)
-            # If variances are not provided, set them to 1 to make all
-            # weights be 1
-            var = np.ones_like(y)
-        else:
-            mask = np.isfinite(y) & np.isfinite(var) & np.isfinite(x)
-
-        x = x[mask]
-        y = y[mask]
-        var = var[mask]
+        x = data.coords['energy'].values
+        y = data.values
+        # If variances are not provided, set them to 1 to make all weights be 1
+        var = np.ones_like(y) if data.variances is None else data.variances
 
         if np.any(var == 0):
             raise ValueError('Cannot compute weights: some variances are zero.')
 
         weights = 1.0 / var**0.5
 
-        return x, y, weights, mask
+        return x, y, weights, usable.values
 
     ########
     # dunder methods
